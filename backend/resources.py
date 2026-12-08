@@ -2,19 +2,100 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import hashlib
 import io
 import json
 from pathlib import Path
+from .catalog import CHEMISTRY_LAYOUTS, V2_WHITELIST, V3_WHITELIST
 
 ROOT = Path(__file__).resolve().parents[1] / "resources"
 GROUPS = ("mitochondrial", "plastid")
 ALIASES = {"mitochondria": "mitochondrial", "chloroplast": "plastid",
            "pt": "plastid", "mt": "mitochondrial", **{g: g for g in GROUPS}}
+GENE_ID_CROSSWALKS = {
+    "rice-rap-msu7-20260205": {
+        "label": "水稻 RAP ↔ MSU7 基因座对照",
+        "metadata_sha256": "6385078b4c981220022fca511c2fb83eadc4acbe70a0c5af83d323cdd3bd4a53",
+        "compressed_sha256": "3082b259e41a080f1c98a0147d883493d052661b51eab11c6529cc7c44befb58",
+    },
+}
+
+
+def gene_id_crosswalk(identifier):
+    """Return the exact verified download bytes and their pinned source documentation."""
+    registration = GENE_ID_CROSSWALKS[identifier]
+    folder = ROOT / "gene-id-maps"
+    metadata = (folder / (identifier + ".json")).read_bytes()
+    if hashlib.sha256(metadata).hexdigest() != registration["metadata_sha256"]:
+        raise ValueError("编号对照来源说明的 SHA-256 与登记值不符。")
+    entry = json.loads(metadata)
+    path = folder / (identifier + ".tsv.gz")
+    if entry["id"] != identifier or entry["file"] != path.name:
+        raise ValueError("编号对照的来源说明与登记文件不一致。")
+    content = path.read_bytes()
+    if len(content) != entry["compressed_bytes"] or hashlib.sha256(content).hexdigest() != registration["compressed_sha256"]:
+        raise ValueError("编号对照下载文件的字节数或 SHA-256 与登记值不符。")
+    raw = gzip.decompress(content)
+    if hashlib.sha256(raw).hexdigest() != entry["table_sha256"]:
+        raise ValueError("编号对照展开表的 SHA-256 与登记值不符。")
+    return {**entry, **registration, "path": str(path), "available": True,
+            "download_url": "/api/gene-id-crosswalk?id=" + identifier}, content
+
+
+def gene_id_crosswalk_catalog():
+    rows = []
+    for identifier, registration in GENE_ID_CROSSWALKS.items():
+        try:
+            entry, _ = gene_id_crosswalk(identifier)
+        except (OSError, ValueError) as error:
+            entry = {**registration, "id": identifier, "available": False, "error": str(error)}
+        rows.append(entry)
+    return rows
 
 
 def list_references():
-    return json.loads((ROOT / "references.json").read_text(encoding="utf-8"))
+    return [entry for catalog in ("references.json", "refseq-organelles.json", "study-organelles.json")
+            for entry in json.loads((ROOT / catalog).read_text(encoding="utf-8"))]
+
+
+def reference_assets():
+    """Report installed reference products separately by their scientific use."""
+    from .genome_sources import candidates, installed_archives
+    from .gene_axes import catalog as gene_axes
+    from .starsolo import ASSETS, BUILTIN_INDEXES, index_identity, installed_index
+    organelles = []
+    for entry in list_references():
+        path = ROOT / entry["file"]
+        valid = path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]
+        fields = ("id", "label", "species", "assembly", "release", "sha256", "accession",
+                  "id_namespace", "scope_note", "counts", "source_url", "compartment_contigs", "auto_suggest",
+                  "qc_only", "publication", "captures", "assembly_aliases", "assembly_source")
+        organelles.append({**{k: entry[k] for k in fields if k in entry},
+                          "path": str(path), "available": valid})
+    whitelist = ASSETS / V3_WHITELIST
+    barcode_whitelists = [
+        {"name": name, "label": label, "path": str(ASSETS / name), "available": (ASSETS / name).is_file(),
+         "chemistries": [key for key, layout in CHEMISTRY_LAYOUTS.items() if layout["whitelist"] == name]}
+        for name, label in ((V2_WHITELIST, "10x 3′ v2"), (V3_WHITELIST, "10x 3′ v3/v3.1"))
+    ]
+    quantification = []
+    for reference, relative in BUILTIN_INDEXES.items():
+        index = ASSETS / relative
+        try:
+            identity = index_identity(index)
+        except (OSError, ValueError) as error:
+            identity = {"error":str(error)}
+        quantification.append({"reference": reference, "engine": "STARsolo", "path": str(index),
+            "available": installed_index(reference) is not None,
+            "identity": identity,
+            "whitelist": str(whitelist), "whitelist_available": whitelist.is_file()})
+    discovery = json.loads((ROOT / "reference-sources.json").read_text(encoding="utf-8"))
+    return {"organelles": organelles, "quantification": quantification, "gene_axes": gene_axes(),
+            "gene_id_crosswalks": gene_id_crosswalk_catalog(),
+            "barcode_whitelists": barcode_whitelists,
+            "genome_candidates": [{**row, "installed_archives_available": bool(installed_archives(row))}
+                                  for row in candidates()], "discovery_sources": discovery}
 
 
 def _normalise(pairs):
@@ -44,7 +125,11 @@ def resolve_reference(reference_id=None, custom_path=None):
         data = path.read_bytes()
         if path.suffix.lower() == ".json":
             obj = json.loads(data.decode("utf-8-sig"))
+            if not isinstance(obj, dict):
+                raise ValueError("参考 JSON 应为包含细胞器分组的对象。")
             sets = obj.get("sets", obj)
+            if not isinstance(sets, dict):
+                raise ValueError("参考 JSON 的 sets 应为包含细胞器分组的对象。")
             pairs = []
             for group, ids in sets.items():
                 if group in ALIASES:
@@ -76,3 +161,17 @@ def reference_overlap(reference, gene_ids):
     ids = set(gene_ids)
     return {g: {"matched": len(ids.intersection(reference[g])), "catalog": len(reference[g])}
             for g in GROUPS}
+
+
+def resolve_quantification_reference(rid, custom_path=None):
+    """A published assembly can be named even when it has no organelle QC gene set."""
+    if rid in ("auto", "custom") or any(row["id"] == rid for row in list_references()):
+        ref = resolve_reference(rid, custom_path)
+        if ref.get("qc_only"):
+            raise ValueError("所选参考用于计数矩阵的细胞器质控，请为读段定量选择参考组装或提供索引目录。")
+        return ref
+    from .genome_sources import candidates
+    source = next((row for row in candidates() if row["id"] == rid), None)
+    if source is None:
+        raise ValueError(f"无法识别的定量参考版本：{rid}")
+    return {key: source[key] for key in ("id", "label", "species", "assembly", "release", "accession")}

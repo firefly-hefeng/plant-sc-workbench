@@ -10,15 +10,29 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "share" / "demo"
 WEB = ROOT / "web"
+WEB_TYPES = {".css", ".js", ".html"}
 
 
 def route_key(path, query):
     return path + "?" + urlencode(sorted((k, v) for k, v in query.items() if v and not (k == "scope" and v == "project")))
 
+def web_asset(root, path):
+    if not path.startswith("/") or path.lower().startswith(("/api/", "/published/")) or Path(path).suffix not in WEB_TYPES:
+        return None
+    parts = path[1:].split("/")
+    if any(part in ("", ".", "..") or "\\" in part or ":" in part for part in parts):
+        return None
+    try:
+        asset = root.joinpath(*parts).resolve(strict=True)
+        if asset.is_relative_to(root) and asset.suffix in WEB_TYPES and asset.is_file():
+            return asset
+    except (OSError, ValueError, RuntimeError):
+        return None
+
 
 class PublicDemo(BaseHTTPRequestHandler):
-    def __init__(self, *args, catalog, assets, **kwargs):
-        self.catalog, self.assets = catalog, assets
+    def __init__(self, *args, catalog, assets=None, web_root=WEB, **kwargs):
+        self.catalog, self.assets, self.web_root = catalog, assets, web_root
         super().__init__(*args, **kwargs)
 
     def reply(self, status, data, mime, headers=None):
@@ -46,8 +60,9 @@ class PublicDemo(BaseHTTPRequestHandler):
             return self.reply(302, b"", "text/plain", {"Location":self.catalog["start"]})
         if path in {"/", "/panes", "/plots", "/jobs", "/files"}:
             path = "/index.html"
-        if path in self.assets:
-            return self.deliver(self.assets[path])
+        asset = self.assets.get(path) if self.assets is not None else web_asset(self.web_root, path)
+        if asset is not None:
+            return self.deliver(asset)
         if path == "/api/file" or path == "/api/native-preview":
             if params.get("scope", "project") != "project":
                 return self.missing()
@@ -84,7 +99,11 @@ class PublicDemo(BaseHTTPRequestHandler):
             headers["Content-Disposition"] = "attachment; filename*=UTF-8''" + quote(file.name)
         if mime.startswith("text/"):
             mime += "; charset=utf-8"
-        self.reply(200, file.read_bytes(), mime, headers)
+        try:
+            data = file.read_bytes()
+        except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+            return self.missing()
+        self.reply(200, data, mime, headers)
 
     do_HEAD = do_GET
 
@@ -98,9 +117,7 @@ def main():
     parser.add_argument("--port", type=int, default=18976)
     args = parser.parse_args()
     catalog = json.loads((DEMO / "catalog.json").read_text(encoding="utf-8"))
-    assets = {"/" + p.relative_to(WEB).as_posix(): p for p in WEB.rglob("*")
-              if p.is_file() and p.suffix in {".css", ".js", ".html"} and p.resolve().is_relative_to(WEB)}
-    handler = partial(PublicDemo, catalog=catalog, assets=assets)
+    handler = partial(PublicDemo, catalog=catalog, web_root=WEB.resolve())
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         server.published = {}
         for rel in catalog["files"]:

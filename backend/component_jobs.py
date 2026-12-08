@@ -3,12 +3,28 @@ from pathlib import Path
 from functools import lru_cache
 
 from .ports import artifact
-from .workspace import read_json
+from .storage import child, read_json
 
 
 def input_slots(module, keys, cfg):
     raw = "layers/counts" if "layers/counts" in keys else "X"
     rep = "obsm/X_pca_harmony" if "obsm/X_pca_harmony" in keys else "obsm/X_pca"
+    if module == "integrate":
+        return {"pca":"obsm/X_pca","batch":"obs/batch","condition":"obs/condition"}
+    if module == "doublets":
+        return {"counts":raw, "capture":"obs/capture"}
+    if module == "normalize":
+        slots = {"counts":raw}
+        if cfg.get("analysis_layer") == "soupx":
+            slots["aligned_corrected"] = "layers/soupx"
+        return slots
+    if module == "hvg":
+        slots = {"expression":"X","log_transform":"uns/log1p"}
+        if cfg.get("hvg_method") == "seurat_v3":
+            slots = {"aligned_corrected":"layers/soupx"} if cfg.get("analysis_layer")=="soupx" else {"counts":raw}
+        if cfg.get("batch_hvg"):
+            slots["batch"] = "obs/batch"
+        return slots
     if module == "features":
         slots = {"merged": raw}
         if cfg.get("analysis_layer") == "soupx":
@@ -19,6 +35,8 @@ def input_slots(module, keys, cfg):
     if module == "graph":
         from .advanced import graph_representation
         return {"representation":"obsm/"+graph_representation(rep.split("/")[-1],cfg)}
+    if module=="umap":
+        return {"graph":"obsp/connectivities","distances":"obsp/distances","neighbors":"uns/neighbors/params"}
     return {"graph": "obsp/connectivities"}
 
 
@@ -32,6 +50,10 @@ def checked_slots(f,source,module,params,external):
     if "obs" not in f or "var" not in f:raise ValueError("H5AD 缺少 obs 或 var")
     slots=input_slots(module,f,params)
     needed=list(slots.values())
+    if module == "hvg" and "expression" in slots and "uns/log1p" not in f:
+        raise ValueError("离散度法需要已归一化的对数表达 X 及其 uns/log1p 元数据")
+    if module in ("hvg","doublets","normalize") and slots.get("counts") == "X" and "uns/log1p" in f:
+        raise ValueError("对数表达不能作原始计数，请提供 layers/counts")
     if module == "umap":
         needed.extend(["uns/neighbors/params","obsp/distances"])
         for field,key in (("connectivities_key","connectivities"),("distances_key","distances")):
@@ -39,12 +61,25 @@ def checked_slots(f,source,module,params,external):
             if path in f and f[path].asstr()[()]!=key:
                 raise ValueError("此入口使用 Scanpy 标准近邻图，请选择 connectivities 和 distances 对应的图")
     if module=="features" and "layers/counts" not in f:
-        if ("uns/log1p" in f or (not external and source.name!="qc.h5ad")):
+        if ("uns/log1p" in f or (not external and source.name!="qc.h5ad" and "uns/workbench_merged_counts" not in f)):
             raise ValueError("来源对象缺少可验证的整数计数层")
     if external and module=="pca" and params.get("integration")=="harmony":needed.extend(["obs/batch","obs/condition"])
     if external and module=="features" and params.get("batch_hvg"):needed.append("obs/batch")
     missing=[s for s in needed if s not in f]
     if missing:raise ValueError("来源对象缺少所选模块需要的字段："+"、".join(missing))
+    if module == "graph":
+        from .advanced import graph_dimensions
+        node = f[slots["representation"]]
+        shape = getattr(node, "shape", None)
+        if shape is None:
+            shape = node.attrs.get("shape")
+        if shape is not None and len(shape) == 2:
+            width = shape[1]
+        elif node.attrs.get("encoding-type") == "dataframe":
+            width = len(node.attrs["column-order"])
+        else:
+            raise ValueError("建图表示需要二维的细胞 × 主成分矩阵。")
+        graph_dimensions(params.get("graph_n_pcs"), width, slots["representation"])
     return slots
 
 
@@ -66,7 +101,6 @@ def supported_modules(source, modified):
 
 def resolve_source(store, project, spec):
     import hashlib
-    from .workspace import child
 
     if spec.get("external_h5ad"):
         if spec.get("parent_job"):raise ValueError("请选择外部 H5AD 或父任务中的一项")
@@ -93,6 +127,17 @@ def resolve_source(store, project, spec):
 
 
 def discard_dependents(obj, module):
+    if module == "doublets":
+        return
+    retain_count_hvg = module == "normalize" and obj.uns.get("workbench", {}).get("hvg_input") in ("counts","soupx")
+    if module in ("normalize","hvg","integrate"):
+        if module == "integrate":
+            obj.obsm.pop("X_pca_harmony", None)
+            module = "graph"
+        elif module == "hvg":
+            module = "pca"
+        else:
+            module = "features"
     """Invalidation follows the graph. UMAP and Leiden are siblings."""
     if module in ("features", "pca", "graph", "leiden"):
         for k in list(obj.obs):
@@ -104,6 +149,9 @@ def discard_dependents(obj, module):
         obj.obsm.pop("X_umap", None)
         obj.uns.pop("umap", None)
     if module in ("features", "pca", "graph"):
+        derived = obj.uns.get("neighbors", {}).get("workbench_dimensions", {}).get("derived_basis", "")
+        if derived.startswith("X_workbench_graph_basis") and obj.uns["neighbors"]["params"]["use_rep"] == derived:
+            obj.obsm.pop(derived, None)
         obj.uns.pop("neighbors", None)
         for k in ("connectivities", "distances"):
             obj.obsp.pop(k, None)
@@ -114,9 +162,11 @@ def discard_dependents(obj, module):
         obj.uns.pop("pca", None)
     if module == "features":
         obj.uns.pop("log1p", None)
-        for k in ("highly_variable", "means", "dispersions_norm", "variances_norm", "highly_variable_nbatches"):
-            if k in obj.var:
-                del obj.var[k]
+        if not retain_count_hvg:
+            obj.uns.get("workbench", {}).pop("hvg_input", None)
+            for k in ("highly_variable", "means", "dispersions_norm", "variances_norm", "highly_variable_nbatches"):
+                if k in obj.var:
+                    del obj.var[k]
     obj.uns.pop("workbench_checkpoint", None)
 
 
@@ -158,7 +208,15 @@ def run_component(spec, out):
     discard_dependents(obj, module)
     def member(key):
         return [artifact(dest, key)]
-    if module == "features":
+    if module in ("normalize", "hvg", "integrate", "doublets"):
+        from .blocks import step
+        from .matrix_tools import run_matrix_tool
+        with step(module):
+            methods, fields = run_matrix_tool(module, obj, cfg, slots, out, warnings)
+        outputs = {name: member(slot) for name, slot in fields.items()}
+        if module == "doublets":
+            outputs["doublet_scores"] = [artifact(out/"doublets.tsv")]
+    elif module == "features":
         if slots["merged"] == "layers/counts":
             obj.X = obj.layers["counts"].copy()
         selected, method, layer = prepare_features(obj, cfg)
@@ -180,8 +238,10 @@ def run_component(spec, out):
         plt.close(fig)
     elif module == "graph":
         neighbors = build_graph(obj, cfg, slots["representation"].split("/")[-1])
-        methods = dict(neighbors=neighbors, graph_components=int(connected_components(obj.obsp["connectivities"], directed=False)[0]))
-        outputs = {"graph": member("obsp/connectivities"), "distances": member("obsp/distances")}
+        methods = dict(neighbors=neighbors, **obj.uns["neighbors"]["workbench_dimensions"],
+                       graph_components=int(connected_components(obj.obsp["connectivities"], directed=False)[0]))
+        outputs = {"graph": member("obsp/connectivities"), "distances": member("obsp/distances"),
+                   "neighbors":member("uns/neighbors")}
     elif module == "umap":
         embed_graph(obj, cfg)
         methods = dict(min_dist=cfg["min_dist"], seed=cfg["seed"])
@@ -192,10 +252,11 @@ def run_component(spec, out):
         obj.uns.setdefault("workbench", {})["selected_resolution"] = main
         outputs = {"labels": [artifact(dest, "obs/"+k) for k in ["leiden", "leiden_seed_check", *(label_key(r) for r in cfg["resolutions"])]],
                    "comparison": [artifact(out/f) for f in ("cluster_comparison.tsv", "cluster_membership_overlap.tsv", "cluster_samples.tsv")]}
-    if "X_umap" in obj.obsm:
-        cells = obj.obs.copy()
-        cells["UMAP1"], cells["UMAP2"] = obj.obsm["X_umap"].T
-        cells.to_csv(out/"cells.tsv", sep="\t", index_label="cell_id")
+    if module == "leiden" or "X_umap" in obj.obsm:
+        from .cell_table import write_cell_table
+        write_cell_table(obj, out/"cells.tsv")
+        if module in ("leiden", "umap"):
+            outputs["cell_table"] = [artifact(out/"cells.tsv")]
     obj.uns["component_source"] = {"module": module, "parent_job": spec.get("parent_job") or "", "path": str(source), "sha256": spec["source_sha256"]}
     obj.write_h5ad(dest, compression="gzip")
     back = ad.read_h5ad(dest, backed="r")

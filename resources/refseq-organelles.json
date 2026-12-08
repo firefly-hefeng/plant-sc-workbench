@@ -1,0 +1,412 @@
+[
+  {
+    "id": "tae-iwgsc-cs-v21-rs202504",
+    "label": "小麦 Chinese Spring（仅线粒体）",
+    "species": "Triticum aestivum",
+    "assembly": "IWGSC CS RefSeq v2.1",
+    "accession": "GCF_018294505.1",
+    "release": "GCF_018294505.1-RS_2025_04",
+    "id_namespace": "NCBI RefSeq GTF gene_id",
+    "scope_note": "适用于保留该版本 RefSeq GTF exon 的 gene_id 的矩阵。核组装为 Chinese Spring，所附线粒体 NC_036024.1 的序列记录标注 Chinese Yumai。此组装未收录质体，质体比例无法计算。",
+    "auto_suggest": false,
+    "source_url": "https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_018294505.1/",
+    "checksums_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/4565/GCF_018294505.1-RS_2025_04/md5checksums.txt",
+    "sources": [
+      {
+        "role": "assembly_report",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/4565/GCF_018294505.1-RS_2025_04/GCF_018294505.1_IWGSC_CS_RefSeq_v2.1_assembly_report.txt",
+        "file": "GCF_018294505.1_IWGSC_CS_RefSeq_v2.1_assembly_report.txt",
+        "bytes": 9097246,
+        "md5": "d384ff37656b5066e3fd6db4ac0b8e9d",
+        "sha256": "e14b11d4d61d3cb6b03a9e5eb25d7ba1e6d1782833bbfd37e71c2a7cf5ef989c"
+      },
+      {
+        "role": "genomic_gtf",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/4565/GCF_018294505.1-RS_2025_04/GCF_018294505.1_IWGSC_CS_RefSeq_v2.1_genomic.gtf.gz",
+        "file": "GCF_018294505.1_IWGSC_CS_RefSeq_v2.1_genomic.gtf.gz",
+        "bytes": 39307203,
+        "md5": "234ce74af7cbd2a8608a4437aabf7b9c",
+        "sha256": "ba04d0500be0e695abbff7057d5873ee81de00bbac32cac08af44afc3b88ccaa"
+      }
+    ],
+    "term_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+    "retrieved": "2026-11-21",
+    "counts": {
+      "mitochondrial": 67,
+      "plastid": 0
+    },
+    "compartment_contigs": {
+      "NC_036024.1": "mitochondrial"
+    },
+    "excluded_ambiguous_ids": [],
+    "excluded_unassigned_ids": [],
+    "file": "organelles/tae-iwgsc-cs-v21-rs202504/genes.tsv",
+    "sha256": "d749ace3abb5f292e2a40d0c6d99c8f39e4d15725af8769ae2373b3ab4754617"
+  },
+  {
+    "id": "gma-v40-rs202501",
+    "label": "大豆 Williams 82",
+    "species": "Glycine max",
+    "assembly": "Glycine_max_v4.0",
+    "accession": "GCF_000004515.6",
+    "release": "GCF_000004515.6-RS_2025_01",
+    "id_namespace": "NCBI RefSeq GTF gene_id",
+    "scope_note": "适用于保留该版本 RefSeq GTF exon 的 gene_id 的矩阵，按完整 ID 匹配。",
+    "auto_suggest": false,
+    "source_url": "https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000004515.6/",
+    "checksums_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3847/GCF_000004515.6-RS_2025_01/md5checksums.txt",
+    "sources": [
+      {
+        "role": "assembly_report",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3847/GCF_000004515.6-RS_2025_01/GCF_000004515.6_Glycine_max_v4.0_assembly_report.txt",
+        "file": "GCF_000004515.6_Glycine_max_v4.0_assembly_report.txt",
+        "bytes": 28087,
+        "md5": "bd4cb6526d4261d8bc3817618605b26c",
+        "sha256": "4f7928e6ea101bd23da4a23e58908cacd11e70e8be32ade15ffd6ab0db5613cb"
+      },
+      {
+        "role": "genomic_gtf",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3847/GCF_000004515.6-RS_2025_01/GCF_000004515.6_Glycine_max_v4.0_genomic.gtf.gz",
+        "file": "GCF_000004515.6_Glycine_max_v4.0_genomic.gtf.gz",
+        "bytes": 19491373,
+        "md5": "49590e7e4dce8ee23bc6e601c5493019",
+        "sha256": "abd68a6cfa0af6fe53a981831257881e8da331e030364cf041f895af1f334baf"
+      }
+    ],
+    "term_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+    "retrieved": "2026-11-21",
+    "counts": {
+      "mitochondrial": 110,
+      "plastid": 128
+    },
+    "compartment_contigs": {
+      "NC_020455.1": "mitochondrial",
+      "NC_007942.1": "plastid"
+    },
+    "excluded_ambiguous_ids": [],
+    "excluded_unassigned_ids": [],
+    "file": "organelles/gma-v40-rs202501/genes.tsv",
+    "sha256": "dfcfe4c9b33c888b863b44ed5ccb027b88d341bf264bcae3f6f297be54d4b42c"
+  },
+  {
+    "id": "sly-slm-r21-rs202409",
+    "label": "番茄 SLM_r2.1",
+    "species": "Solanum lycopersicum",
+    "assembly": "SLM_r2.1",
+    "accession": "GCF_036512215.1",
+    "release": "GCF_036512215.1-RS_2024_09",
+    "id_namespace": "NCBI RefSeq GTF gene_id",
+    "scope_note": "适用于保留该版本 RefSeq GTF exon 的 gene_id 的矩阵，按完整 ID 匹配。",
+    "auto_suggest": false,
+    "source_url": "https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_036512215.1/",
+    "checksums_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/4081/GCF_036512215.1-RS_2024_09/md5checksums.txt",
+    "sources": [
+      {
+        "role": "assembly_report",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/4081/GCF_036512215.1-RS_2024_09/GCF_036512215.1_SLM_r2.1_assembly_report.txt",
+        "file": "GCF_036512215.1_SLM_r2.1_assembly_report.txt",
+        "bytes": 2427,
+        "md5": "425604199153edbdbb76dd6654c3bab1",
+        "sha256": "1888cc152a42a2fc9dd9ee7cc507b50c358f575ab27711fe633869cce2011e30"
+      },
+      {
+        "role": "genomic_gtf",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/4081/GCF_036512215.1-RS_2024_09/GCF_036512215.1_SLM_r2.1_genomic.gtf.gz",
+        "file": "GCF_036512215.1_SLM_r2.1_genomic.gtf.gz",
+        "bytes": 11371979,
+        "md5": "207e8594559ff0edfbe57fed56773045",
+        "sha256": "2e1566df12192ec7b8028b1cb6307a126433229ce8026cfd676577b808875ea9"
+      }
+    ],
+    "term_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+    "retrieved": "2026-11-21",
+    "counts": {
+      "mitochondrial": 71,
+      "plastid": 136
+    },
+    "compartment_contigs": {
+      "NC_035963.1": "mitochondrial",
+      "NC_007898.3": "plastid"
+    },
+    "excluded_ambiguous_ids": [],
+    "excluded_unassigned_ids": [
+      "unassigned_gene_1",
+      "unassigned_gene_2",
+      "unassigned_gene_3",
+      "unassigned_gene_4"
+    ],
+    "file": "organelles/sly-slm-r21-rs202409/genes.tsv",
+    "sha256": "a0d9dcfcef2306e44d0ee126042b705380eeaf57a84d150483653bfb3ab65a42"
+  },
+  {
+    "id": "sbi-ncbiv3-rs101",
+    "label": "高粱 BTx623",
+    "species": "Sorghum bicolor",
+    "assembly": "Sorghum_bicolor_NCBIv3",
+    "accession": "GCF_000003195.3",
+    "release": "NCBI Sorghum bicolor Annotation Release 101",
+    "id_namespace": "NCBI RefSeq GTF gene_id",
+    "scope_note": "适用于保留该版本 RefSeq GTF exon 的 gene_id 的矩阵，按完整 ID 匹配。",
+    "auto_suggest": false,
+    "source_url": "https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000003195.3/",
+    "checksums_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/4558/101/GCF_000003195.3_Sorghum_bicolor_NCBIv3/md5checksums.txt",
+    "sources": [
+      {
+        "role": "assembly_report",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/4558/101/GCF_000003195.3_Sorghum_bicolor_NCBIv3/GCF_000003195.3_Sorghum_bicolor_NCBIv3_assembly_report.txt",
+        "file": "GCF_000003195.3_Sorghum_bicolor_NCBIv3_assembly_report.txt",
+        "bytes": 78438,
+        "md5": "5a30c981dfdf65fa585bd0bb487395ea",
+        "sha256": "d92261bbc1bac319f5d251a57990f8a5e8b73f39cc1d4c20818781b600e08e70"
+      },
+      {
+        "role": "genomic_gtf",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/4558/101/GCF_000003195.3_Sorghum_bicolor_NCBIv3/GCF_000003195.3_Sorghum_bicolor_NCBIv3_genomic.gtf.gz",
+        "file": "GCF_000003195.3_Sorghum_bicolor_NCBIv3_genomic.gtf.gz",
+        "bytes": 9064875,
+        "md5": "0f0fb2bff02a3db2011d6a7a6bebe65d",
+        "sha256": "05a7bc546e8eadeb9dad6f7035ebf99dd186c0e0f522d1eed29d549f6a0b93d5"
+      }
+    ],
+    "term_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+    "retrieved": "2026-11-21",
+    "counts": {
+      "mitochondrial": 53,
+      "plastid": 140
+    },
+    "compartment_contigs": {
+      "NC_008360.1": "mitochondrial",
+      "NC_008602.1": "plastid"
+    },
+    "excluded_ambiguous_ids": [],
+    "excluded_unassigned_ids": [],
+    "file": "organelles/sbi-ncbiv3-rs101/genes.tsv",
+    "sha256": "025900d7e1c3fcfdf7a42cc67f10c691a9e9a2155bf77873357ee4fd64f00eb0"
+  },
+  {
+    "id": "bna-da-ae-rs102",
+    "label": "油菜 Da-Ae",
+    "species": "Brassica napus",
+    "assembly": "Da-Ae",
+    "accession": "GCF_020379485.1",
+    "release": "NCBI Brassica napus Annotation Release 102",
+    "id_namespace": "NCBI RefSeq GTF gene_id",
+    "scope_note": "适用于保留该版本 RefSeq GTF exon gene_id 的矩阵。Da-Ae 为核组装品种。该发布版所附线粒体 NC_008285.1 的来源记录标注 Westar，质体 NC_016734.1 标注 ZY036。",
+    "auto_suggest": false,
+    "source_url": "https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_020379485.1/",
+    "checksums_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3708/102/GCF_020379485.1_Da-Ae/md5checksums.txt",
+    "sources": [
+      {
+        "role": "assembly_report",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3708/102/GCF_020379485.1_Da-Ae/GCF_020379485.1_Da-Ae_assembly_report.txt",
+        "file": "GCF_020379485.1_Da-Ae_assembly_report.txt",
+        "bytes": 352472,
+        "md5": "cab2926fbe98e39966bf5277cd856d7e",
+        "sha256": "4284294c2bd0e4604f30f3548aad8abb3967e31637bd91c6571c0a3cdcf32413"
+      },
+      {
+        "role": "genomic_gtf",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3708/102/GCF_020379485.1_Da-Ae/GCF_020379485.1_Da-Ae_genomic.gtf.gz",
+        "file": "GCF_020379485.1_Da-Ae_genomic.gtf.gz",
+        "bytes": 29137587,
+        "md5": "cc58bb9850a07ed9439cc4ed41951e67",
+        "sha256": "e54817601cf617c394d154c0816faa8c169e20dd08f2a6efa4bc600db4501a57"
+      }
+    ],
+    "term_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+    "retrieved": "2026-11-21",
+    "counts": {
+      "mitochondrial": 99,
+      "plastid": 132
+    },
+    "compartment_contigs": {
+      "NC_008285.1": "mitochondrial",
+      "NC_016734.1": "plastid"
+    },
+    "excluded_ambiguous_ids": [],
+    "excluded_unassigned_ids": [],
+    "file": "organelles/bna-da-ae-rs102/genes.tsv",
+    "sha256": "0d416c8476ed91c9e07a6bd9b3925052aa737fe2987c63f866865b3a306f5586"
+  },
+  {
+    "id": "csa-9930v3-rs102",
+    "label": "黄瓜 9930",
+    "species": "Cucumis sativus",
+    "assembly": "Cucumber_9930_V3",
+    "accession": "GCF_000004075.3",
+    "release": "NCBI Cucumis sativus Annotation Release 102",
+    "id_namespace": "NCBI RefSeq GTF gene_id",
+    "scope_note": "适用于保留该版本 RefSeq GTF exon gene_id 的矩阵。9930 为核组装品种。该发布版所附三条线粒体序列 NC_016004.1、NC_016005.1、NC_016006.1 的来源记录均标注 Calypso。",
+    "auto_suggest": false,
+    "source_url": "https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000004075.3/",
+    "checksums_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3659/102/GCF_000004075.3_Cucumber_9930_V3/md5checksums.txt",
+    "sources": [
+      {
+        "role": "assembly_report",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3659/102/GCF_000004075.3_Cucumber_9930_V3/GCF_000004075.3_Cucumber_9930_V3_assembly_report.txt",
+        "file": "GCF_000004075.3_Cucumber_9930_V3_assembly_report.txt",
+        "bytes": 9537,
+        "md5": "2ef91abc9393493597de5fcd95f57581",
+        "sha256": "51304c3acd47a35131b30bbebb56afffa7ec5fe6387f10247ce3fd56ed81b677"
+      },
+      {
+        "role": "genomic_gtf",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3659/102/GCF_000004075.3_Cucumber_9930_V3/GCF_000004075.3_Cucumber_9930_V3_genomic.gtf.gz",
+        "file": "GCF_000004075.3_Cucumber_9930_V3_genomic.gtf.gz",
+        "bytes": 7586721,
+        "md5": "ce5e8b8db4b2461f769f0c65f503f32f",
+        "sha256": "8ab221c7a5b9001e7a5b36ad7adc2e50da7da62e978528cceebe014cac14dec7"
+      }
+    ],
+    "term_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+    "retrieved": "2026-11-21",
+    "counts": {
+      "mitochondrial": 63,
+      "plastid": 130
+    },
+    "compartment_contigs": {
+      "NC_016005.1": "mitochondrial",
+      "NC_016004.1": "mitochondrial",
+      "NC_016006.1": "mitochondrial",
+      "NC_007144.1": "plastid"
+    },
+    "excluded_ambiguous_ids": [],
+    "excluded_unassigned_ids": [],
+    "file": "organelles/csa-9930v3-rs102/genes.tsv",
+    "sha256": "4370de51a929469ae077f3d7c9fbd3079d90ef93011c6bd4d44bdba442611db3"
+  },
+  {
+    "id": "vvi-asm3070453v1-rs202309",
+    "label": "葡萄 Pinot Noir 40024",
+    "species": "Vitis vinifera",
+    "assembly": "ASM3070453v1",
+    "accession": "GCF_030704535.1",
+    "release": "NCBI RefSeq GCF_030704535.1-RS_2023_09",
+    "id_namespace": "NCBI RefSeq GTF gene_id",
+    "source_url": "https://www.ncbi.nlm.nih.gov/refseq/annotation_euk/Vitis_vinifera/GCF_030704535.1-RS_2023_09/",
+    "checksums_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/29760/GCF_030704535.1-RS_2023_09/md5checksums.txt",
+    "scope_note": "该发布版的线粒体和质体均有可核验的外显子基因。须与该组装、注释版及原始 RefSeq gene_id 匹配。",
+    "auto_suggest": false,
+    "sources": [
+      {
+        "role": "assembly_report",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/29760/GCF_030704535.1-RS_2023_09/GCF_030704535.1_ASM3070453v1_assembly_report.txt",
+        "file": "GCF_030704535.1_ASM3070453v1_assembly_report.txt",
+        "bytes": 3092,
+        "md5": "4605d8869e5c699a3ce1fd349b3e83c9",
+        "sha256": "8e4390fa332d9abdbbc1e8d48e566f971c3627339e7575a80acb7226d96227af"
+      },
+      {
+        "role": "genomic_gtf",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/29760/GCF_030704535.1-RS_2023_09/GCF_030704535.1_ASM3070453v1_genomic.gtf.gz",
+        "file": "GCF_030704535.1_ASM3070453v1_genomic.gtf.gz",
+        "bytes": 9278568,
+        "md5": "52b2d54104c40b7e765ab7fd97e74209",
+        "sha256": "f3dccb1627c63e8c5077a4a63054ac87da36afd7ebae1bad27c6e5e0c6e82f80"
+      }
+    ],
+    "term_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+    "retrieved": "2026-11-21",
+    "counts": {
+      "mitochondrial": 108,
+      "plastid": 129
+    },
+    "compartment_contigs": {
+      "NC_012119.1": "mitochondrial",
+      "NC_007957.1": "plastid"
+    },
+    "excluded_ambiguous_ids": [],
+    "excluded_unassigned_ids": [],
+    "file": "organelles/vvi-asm3070453v1-rs202309/genes.tsv",
+    "sha256": "1df57fad3e2929de142f4e0f91c91750fa67a60fdb3933438db1efc57097f172"
+  },
+  {
+    "id": "ptr-v41-rs102",
+    "label": "毛果杨",
+    "species": "Populus trichocarpa",
+    "assembly": "P.trichocarpa_v4.1",
+    "accession": "GCF_000002775.5",
+    "release": "NCBI Populus trichocarpa Annotation Release 102",
+    "id_namespace": "NCBI RefSeq GTF gene_id",
+    "source_url": "https://www.ncbi.nlm.nih.gov/refseq/annotation_euk/Populus_trichocarpa/102/",
+    "checksums_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3694/102/GCF_000002775.5_P.trichocarpa_v4.1/md5checksums.txt",
+    "scope_note": "此表收录 143 个质体基因，未收录线粒体基因。GSE267159 的 12 份作者矩阵采用 Potri.* ID，虽报告同一组装，与本表实际匹配 0/143。使用前请核对输入矩阵的特征 ID。",
+    "auto_suggest": false,
+    "sources": [
+      {
+        "role": "assembly_report",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3694/102/GCF_000002775.5_P.trichocarpa_v4.1/GCF_000002775.5_P.trichocarpa_v4.1_assembly_report.txt",
+        "file": "GCF_000002775.5_P.trichocarpa_v4.1_assembly_report.txt",
+        "bytes": 5628,
+        "md5": "747b3a97ab6031c4f9df3dd3b54099c1",
+        "sha256": "8d081ba8db437dd0ecef58d3d6d24cd18a4a068120060e3d682344d99665edbe"
+      },
+      {
+        "role": "genomic_gtf",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3694/102/GCF_000002775.5_P.trichocarpa_v4.1/GCF_000002775.5_P.trichocarpa_v4.1_genomic.gtf.gz",
+        "file": "GCF_000002775.5_P.trichocarpa_v4.1_genomic.gtf.gz",
+        "bytes": 11560282,
+        "md5": "19b636b0fdbecfc75019bd9e66fbbfb8",
+        "sha256": "635d805905eb695e565a3b28ceaf056e80c3a829784a7b7c00aa0bda0a9acbee"
+      }
+    ],
+    "term_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+    "retrieved": "2026-11-21",
+    "counts": {
+      "mitochondrial": 0,
+      "plastid": 143
+    },
+    "compartment_contigs": {
+      "NC_009143.1": "plastid"
+    },
+    "excluded_ambiguous_ids": [],
+    "excluded_unassigned_ids": [],
+    "file": "organelles/ptr-v41-rs102/genes.tsv",
+    "sha256": "9d84f119420d0776d49a0b804ef752e470443668b377dcfd3a2a10c419ce6bfe"
+  },
+  {
+    "id": "mtr-a17v5-rs202504",
+    "label": "蒺藜苜蓿 A17",
+    "species": "Medicago truncatula",
+    "assembly": "MtrunA17r5.0-ANR",
+    "accession": "GCF_003473485.1",
+    "release": "NCBI RefSeq GCF_003473485.1-RS_2025_04",
+    "id_namespace": "NCBI RefSeq GTF gene_id",
+    "source_url": "https://www.ncbi.nlm.nih.gov/refseq/annotation_euk/Medicago_truncatula/GCF_003473485.1-RS_2025_04/",
+    "checksums_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3880/GCF_003473485.1-RS_2025_04/md5checksums.txt",
+    "scope_note": "该发布版的线粒体和质体均有可核验的外显子基因。须与该组装、注释版及原始 RefSeq gene_id 匹配。",
+    "auto_suggest": false,
+    "sources": [
+      {
+        "role": "assembly_report",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3880/GCF_003473485.1-RS_2025_04/GCF_003473485.1_MtrunA17r5.0-ANR_assembly_report.txt",
+        "file": "GCF_003473485.1_MtrunA17r5.0-ANR_assembly_report.txt",
+        "bytes": 5410,
+        "md5": "8912988e42091b91630c664244cc144c",
+        "sha256": "82b92065464e2f5e0f08b58135925eef1b48395d945dfda56a82bfb62a0e8669"
+      },
+      {
+        "role": "genomic_gtf",
+        "url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/annotation_releases/3880/GCF_003473485.1-RS_2025_04/GCF_003473485.1_MtrunA17r5.0-ANR_genomic.gtf.gz",
+        "file": "GCF_003473485.1_MtrunA17r5.0-ANR_genomic.gtf.gz",
+        "bytes": 10557923,
+        "md5": "aff9f17047faceabb73c0aeafb2b9815",
+        "sha256": "04c3dac84b8208d011bffe61754a593fff600ed8c67d37456f14c5c0f550c0eb"
+      }
+    ],
+    "term_url": "https://www.ncbi.nlm.nih.gov/home/about/policies/",
+    "retrieved": "2026-11-21",
+    "counts": {
+      "mitochondrial": 50,
+      "plastid": 109
+    },
+    "compartment_contigs": {
+      "NC_029641.1": "mitochondrial",
+      "NC_003119.8": "plastid"
+    },
+    "excluded_ambiguous_ids": [],
+    "excluded_unassigned_ids": [],
+    "file": "organelles/mtr-a17v5-rs202504/genes.tsv",
+    "sha256": "c9f334373e769f63ba3820ab28ac069da5c2cb00eca48f89297d5ae86a495587"
+  }
+]

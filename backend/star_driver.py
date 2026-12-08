@@ -27,7 +27,9 @@ def main(file):
                 for read_no,path in enumerate(pair):
                     dest=work/f"lane{i:03d}_R{read_no+1}.fastq.gz";dest.symlink_to(path);reads[read_no].append(str(dest))
             args=["--genomeDir",job["index"],"--readFilesIn",",".join(reads[1]),",".join(reads[0]),"--readFilesCommand","zcat",
-                  "--soloType","CB_UMI_Simple","--soloCBwhitelist",job["whitelist"],"--soloCBlen","16","--soloUMIlen",str(job["umi_length"]),
+                  "--soloType","CB_UMI_Simple","--soloCBwhitelist",job["whitelist"],
+                  "--soloCBstart",str(job.get("cb_start",1)),"--soloCBlen",str(job.get("cb_length",16)),
+                  "--soloUMIstart",str(job.get("umi_start",17)),"--soloUMIlen",str(job["umi_length"]),
                   "--soloBarcodeReadLength","0","--soloFeatures",job["feature"],"--soloCellFilter","EmptyDrops_CR",
                   "--soloCBmatchWLtype","1MM_multi_Nbase_pseudocounts","--soloUMIdedup","1MM_CR","--soloUMIfiltering","MultiGeneUMI_CR",
                   "--outSAMtype","None"]

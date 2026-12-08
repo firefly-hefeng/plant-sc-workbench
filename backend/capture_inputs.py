@@ -7,7 +7,29 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 from scipy import sparse
-from .qc import count_layer_name
+from .qc import capture_design, count_layer_name
+
+
+def library_metadata(part, identifier, modality, batch_from_capture):
+    """Only declare library-wide values which also apply to every barcode."""
+    design = capture_design(part, {"id": identifier})
+    summary = {}
+    for field in ("sample", "condition", "batch", "modality"):
+        values = set(design[field])
+        summary[field] = values.pop() if len(values) == 1 else "unspecified"
+    inferred = design["sample_from_capture"]
+    if inferred.all():
+        summary["sample_is_capture_default"] = True
+    elif inferred.any():
+        # An explicit sample can have the same name as the fallback capture ID.
+        summary["sample"] = "unspecified"
+    if len(set(design["modality"]) - {"unspecified"}) > 1:
+        raise ValueError(f"捕获 {identifier} 含多种测量模态，请核对物理捕获字段")
+    if "modality" not in part.obs and modality:
+        summary["modality"] = modality
+    if "batch" not in part.obs and batch_from_capture:
+        summary["batch"] = identifier
+    return summary
 
 
 def split_captures(obj, outdir, capture_key="capture", counts_layer=None, modality=None, batch_from_capture=False):
@@ -18,12 +40,21 @@ def split_captures(obj, outdir, capture_key="capture", counts_layer=None, modali
         raise ValueError("每行须有明确的物理捕获编号")
     if captures.str.strip().ne(captures).any():
         raise ValueError("物理捕获编号不能含首尾空格")
+    if capture_key != "capture" and "capture" in obj.obs:
+        physical = obj.obs["capture"].astype("string").str.strip()
+        known = physical.notna() & ~physical.str.lower().isin(("", "unspecified", "未登记"))
+        pairs = pd.DataFrame({"physical":physical[known], "selected":captures[known]}).drop_duplicates()
+        if pairs["physical"].duplicated().any():
+            raise ValueError("所选字段把同一物理捕获拆为多个编号，与已有捕获分组冲突")
     layer=count_layer_name(counts_layer,obj.layers)
     if layer and layer not in obj.layers:
         raise ValueError("缺少所选原始计数层")
     if not layer and "log1p" in obj.uns:
         raise ValueError("请选择原始整数 counts 层")
-    x=sparse.csr_matrix(obj.layers[layer] if layer else obj.X)
+    matrix=obj.layers[layer] if layer else obj.X
+    if matrix is None:
+        raise ValueError("输入缺少 X 矩阵，请指定保存原始整数计数的层，例如 counts。")
+    x=sparse.csr_matrix(matrix)
     if not obj.var_names.is_unique or not np.isfinite(x.data).all() or (x.data<0).any() or (
             not np.issubdtype(x.dtype,np.integer) and (x.data!=np.floor(x.data)).any()):
         raise ValueError("基因标识须唯一，捕获拆分需要非负有限的整数计数")
@@ -43,19 +74,7 @@ def split_captures(obj, outdir, capture_key="capture", counts_layer=None, modali
             if not obs.index.is_unique:
                 raise ValueError(f"捕获 {identifier} 内的条码重复")
             record=dict(id=identifier,path=str(out/f"{i:03d}.h5ad"),kind="h5ad")
-            for field in ("sample","batch","condition","modality"):
-                fallback="unspecified"
-                if field=="sample" or (field=="batch" and batch_from_capture):
-                    fallback=identifier
-                if field=="modality" and modality:
-                    fallback=modality
-                if field not in obs:
-                    record[field]=fallback
-                    continue
-                values=obs[field].astype("string").fillna("unspecified").str.strip().replace("","unspecified").unique()
-                if len(values)>1:
-                    raise ValueError(f"捕获 {identifier} 的 {field} 含多个值，当前每库设计不能表示这种混样")
-                record[field]=str(values[0])
+            record.update(library_metadata(obj[positions], identifier, modality, batch_from_capture))
             if capture_key!="capture":
                 if "capture" in obs and obs["capture"].astype(str).nunique(dropna=False)>1:
                     raise ValueError("所选字段与已有物理捕获分组冲突")

@@ -60,7 +60,11 @@ def collect(pack):
         writer.writerow([gene_id, next(iter(rows[gene_id]))])
     table = buf.getvalue().encode("utf-8")
     (folder / "genes.tsv").write_bytes(table)
-    return dict(id=key, label=label, species=species.replace("_"," "), assembly=assembly,
+    assembly_names = {}
+    if key == "osa-irgsp1-62":
+        assembly_names = {"assembly_aliases": ["IRGSP1", "Os-Nipponbare-Reference-IRGSP-1.0"],
+                          "assembly_source": "https://rapdb.dna.naro.go.jp/download/irgsp1.html"}
+    return dict(id=key, label=label, species=species.replace("_"," "), assembly=assembly, **assembly_names,
                 release=f"Ensembl Plants {release}", source_url=base, sources=sources,
                 term_url=TERMS, retrieved=str(date.today()),
                 counts={g: sum(gs == {g} for gs in rows.values()) for g in ("mitochondrial", "plastid")},

@@ -16,7 +16,7 @@ import pandas as pd
 
 from .advanced import cluster_partitions, figures, reduce_and_cluster
 from .blocks import block
-from .qc import capture_metrics, doublets, parameters, read_counts, screen, source_files
+from .qc import capture_design, capture_metrics, doublets, parameters, read_counts, screen, source_files
 
 
 def _json(path, value):
@@ -29,7 +29,7 @@ def _json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, default=convert, allow_nan=False), encoding="utf-8")
 
 
-def _library_list(spec):
+def _library_list(spec, *, independent_qc=False):
     libraries = spec.get("libraries") or []
     if not libraries:
         raise ValueError("请选择至少一个计数矩阵")
@@ -39,9 +39,16 @@ def _library_list(spec):
     paths = [Path(lib["path"]).resolve() for lib in libraries]
     if len(paths) != len(set(paths)):
         raise ValueError("同一个计数矩阵被重复登记。请逐个提交互不重复的物理捕获")
-    for key in ("species", "modality", "reference_id"):
+    shared_fields = ("species", "modality", "reference_id")
+    if independent_qc:
+        ref = spec.get("reference") or {}
+        has_organelle_table = any(ref.get("sets", {}).values()) or ref.get("mitochondrial") or ref.get("plastid")
+        shared_fields = ("species", "reference_id") if has_organelle_table else ()
+    for key in shared_fields:
         distinct = {str(x[key]).strip() for x in libraries if x.get(key)}
         if len(distinct) > 1:
+            if independent_qc:
+                raise ValueError("所选捕获的物种或定量参考不同。可将细胞器参考设为“尚未指定参考”分别统计计数，或按匹配的细胞器表分别质控。")
             raise ValueError(f"请按相同的 {key} 分开建图")
     if any(str(x.get("role",x.get("kind","filtered"))).lower() in {"raw","raw_matrix","raw_droplets","fastq"} for x in libraries):
         raise ValueError("原始液滴和 FASTQ 请先完成定量或有效条码调用")
@@ -49,8 +56,8 @@ def _library_list(spec):
 
 
 @block("qc")
-def _capture(lib, reference, cfg, *, predict):
-    obj = read_counts(lib["path"], lib.get("counts_layer"))
+def _capture(lib, reference, cfg, *, predict, keep_design=False):
+    obj = read_counts(lib["path"], lib.get("counts_layer"), keep_design=keep_design, capture_id=lib["id"])
     met, matches = capture_metrics(obj, reference)
     caps = {k:v for k,v in (lib.get("params") or {}).items() if k in
             {"min_counts","min_genes","max_mito_pct","max_plastid_pct","mad_multiplier","doublet_mode","expected_doublet_rate"}}
@@ -61,7 +68,7 @@ def _capture(lib, reference, cfg, *, predict):
     if predict and cfg["doublet_mode"] == "remove":
         if status["status"] != "scored":
             raise ValueError(f"{lib['id']} 需要可靠双细胞判定才可执行移除：{status.get('reason','未判定')}。可改为报告模式。")
-        reasons["doublet"] = met.predicted_doublet
+        reasons["doublet"] = met.predicted_doublet.fillna(False).astype(bool)
     met["retained"] = ~reasons.any(axis=1)
     reason_text=np.full(len(met),"",dtype=object)
     for key in reasons:
@@ -70,14 +77,21 @@ def _capture(lib, reference, cfg, *, predict):
     met["filter_reason"] = reason_text
     met["barcode"] = obj.obs_names.to_numpy()
     met["capture"] = str(lib["id"]).strip()
-    for k in ("sample","condition","batch","modality"):
-        met[k] = str(lib.get(k) or (lib["id"] if k=="sample" else "unspecified"))
+    if keep_design:
+        for key, values in capture_design(obj, lib).items():
+            met[key] = values
+    else:
+        for k in ("sample","condition","batch","modality"):
+            met[k] = str(lib.get(k) or (lib["id"] if k=="sample" else "unspecified"))
     met.index = pd.Index([f"{str(lib['id']).strip()}:{s}" for s in obj.obs_names],name="cell_id")
     obj.obs = met.copy()
     warnings = []
     for key,info in matches.items():
-        if not info["genes_measured"]:
-            warnings.append(f"{lib['id']} 的 {key} 参考集合与输入基因无匹配，比例未计算")
+        compartment = {"mito": "线粒体", "plastid": "质体"}[key]
+        if not info["genes_in_set"]:
+            warnings.append(f"{lib['id']} 的参考未收录{compartment}基因，比例未计算")
+        elif not info["genes_measured"]:
+            warnings.append(f"{lib['id']} 的{compartment}参考集合与输入基因无匹配，比例未计算")
     if not thresholds or any(v is None for v in thresholds.values()):
         warnings.append(f"{lib['id']} 部分 MAD 阈值未启用或数据量/离散度不足")
     if status["status"]=="scored" and status["eligible"]:
@@ -93,14 +107,18 @@ def _capture(lib, reference, cfg, *, predict):
               "mad_thresholds":thresholds,"doublets":status,"input_genes":obj.n_vars,
               "rule_counts":{k:int(v) for k,v in reasons.sum().items()},
               "multiple_rules":int((reasons.sum(axis=1)>1).sum())}
+    if keep_design:
+        record["samples"] = list(pd.unique(met["sample"]))
+        if len(record["samples"]) > 1:
+            record["sample"] = " | ".join(record["samples"])
     return obj, record, warnings
 
 
 def preview_qc(spec):
     cfg=parameters(spec.get("params"))
     records, warnings=[],[]
-    for lib in _library_list(spec):
-        obj,record,notes=_capture(lib,spec.get("reference",{}),cfg,predict=False)
+    for lib in _library_list(spec, independent_qc=True):
+        obj,record,notes=_capture(lib,spec.get("reference",{}),cfg,predict=False,keep_design=True)
         q=obj.obs
         n=min(250,len(q))
         points=q.iloc[np.linspace(0,len(q)-1,n,dtype=int)]
@@ -118,7 +136,8 @@ def _hash(path):
 
 
 def _load_correction(lib, obj):
-    derived = read_counts(lib["corrected_path"], lib.get("corrected_counts_layer"), corrected=True)
+    derived = read_counts(lib["corrected_path"], lib.get("corrected_counts_layer"),
+                          corrected=True, capture_id=lib["id"])
     barcodes = pd.Index(obj.obs.barcode)
     if set(derived.obs_names)!=set(barcodes) or set(derived.var_names)!=set(obj.var_names):
         raise ValueError("SoupX 校正层的条码或基因与原始计数不匹配")
@@ -126,14 +145,15 @@ def _load_correction(lib, obj):
 
 
 @block("merge")
-def _merge(objects, records, cfg):
+def _merge(objects, records, cfg, *, alignment_only=False):
     genes=objects[0].var_names
     for obj in objects[1:]:
         if cfg["feature_join"]=="strict" and (len(genes)!=obj.n_vars or not genes.isin(obj.var_names).all()):
             raise ValueError("捕获之间的基因集合不同。请核对相同参考，或明确选择交集模式")
         genes=genes.intersection(obj.var_names,sort=False)
-    if len(genes)<3:
-        raise ValueError("各文库共享基因太少")
+    min_shared_genes = 1 if alignment_only else 3
+    if len(genes)<min_shared_genes:
+        raise ValueError(f"各文库共享基因不足 {min_shared_genes} 个")
     selected=[]
     for obj, record in zip(objects,records):
         native=obj.obs.total_counts.to_numpy()
@@ -141,8 +161,11 @@ def _merge(objects, records, cfg):
         counts=np.asarray(shared.X.sum(axis=1)).ravel()
         obj.obs["feature_join_removed_counts"] = native-counts
         empty = obj.obs.retained.to_numpy() & (counts==0)
-        obj.obs.loc[empty,"filter_reason"]="no_counts_on_shared_features"
-        obj.obs.loc[empty,"retained"]=False
+        if alignment_only:
+            obj.obs["zero_counts_on_shared_features"] = counts == 0
+        else:
+            obj.obs.loc[empty,"filter_reason"]="no_counts_on_shared_features"
+            obj.obs.loc[empty,"retained"]=False
         record.update(retained_cells=int(obj.obs.retained.sum()),shared_genes=len(genes),
                       discarded_counts_from_feature_join=int((native-counts).sum()),
                       empty_after_feature_join=int(empty.sum()))
@@ -152,19 +175,78 @@ def _merge(objects, records, cfg):
     if not selected:
         raise ValueError("所有条码均被过滤，请复核阈值和基因参考")
     obj=ad.concat(selected,join="inner",merge="first")
-    return obj,pd.concat([o.obs for o in objects])
+    qc = pd.concat([o.obs for o in objects], join="outer")
+    # Gene alignment and optional barcode annotations have different join rules.
+    obj.obs = qc.loc[obj.obs_names].copy()
+    return obj, qc
 
 
-def _report(out, summary):
+def _scrublet_cells(record, assessed):
+    """Format observed calls separately from score-only and unavailable results."""
+    result = record.get("doublets") or {}
+    state = result.get("status")
+    threshold = "—"
+    if state == "scored":
+        count = result.get("predicted")
+        valid_count = isinstance(count, (int, np.integer)) and count >= 0
+        if assessed == 0:
+            label = "无有效分数"
+        elif assessed is not None and valid_count and count > assessed:
+            label = "标记数与受评条码数不一致"
+        else:
+            numerator = f"{count:,}" if valid_count else "未记录"
+            denominator = f"{assessed:,}" if assessed is not None else "未记录"
+            label = f"{numerator} / {denominator}"
+        value = result.get("threshold")
+        threshold = f"{value:.6g}" if isinstance(value, (int, float, np.number)) and np.isfinite(value) else "未记录"
+    elif state == "scores_only":
+        label = "仅分数" if assessed is None else f"仅分数（{assessed:,} 个条码）"
+    else:
+        label = {"not_assessed": "未评估", "not_requested": "已关闭",
+                 "not_run_in_preview": "预览未运行"}.get(state, "未记录")
+    if state in ("scores_only", "not_assessed") and result.get("reason"):
+        label += f"（{result['reason']}）"
+    mode = {"report": "仅报告", "remove": "参与过滤"}.get(result.get("mode"))
+    if mode and state == "scored":
+        label += f"（{mode}）"
+    return f"<td>{escape(label)}</td><td>{escape(threshold)}</td>"
+
+
+def _report(out, summary, qc=None):
     h = escape
+    libraries = summary["libraries"]
+    show_scrublet = any(row.get("doublets") for row in libraries)
+    coverage = {}
+    if show_scrublet and qc is not None and {"capture", "doublet_score"} <= set(qc.columns):
+        capture = qc["capture"].astype(str)
+        # Published cell IDs retain leading zeros even in older tables read with numeric capture IDs.
+        if qc.index.name == "cell_id" and pd.api.types.is_numeric_dtype(qc["capture"]):
+            parts = qc.index.to_series().astype(str).str.partition(":")
+            capture = parts[0].where(parts[1].eq(":"), capture)
+        finite = np.isfinite(pd.to_numeric(qc["doublet_score"], errors="coerce"))
+        coverage = finite.groupby(capture).sum().to_dict()
+    scrublet_header = "<th>Scrublet 自动标记数 / 实际受评条码</th><th>自动阈值</th>" if show_scrublet else ""
+    details = [_scrublet_cells(row, coverage.get(str(row["id"]))) if show_scrublet else "" for row in libraries]
     rows="".join(f"<tr><td>{h(str(x['id']))}</td><td>{x['input_cells']:,}</td><td>{x['retained_cells']:,}</td>"
-                 f"<td>{x['median_counts']:,.0f}</td><td>{x['median_genes']:,.0f}</td></tr>" for x in summary["libraries"])
+                 f"<td>{x['median_counts']:,.0f}</td><td>{x['median_genes']:,.0f}</td>{cells}</tr>" for x,cells in zip(libraries,details))
+    explanation = ""
+    if any((row.get("doublets") or {}).get("status") in ("scored", "scores_only") for row in libraries):
+        explanation = "实际受评条码指取得有限分数的条码。预期双细胞率是模型输入，自动标记数由分数与阈值决定。"
+    if any((row.get("doublets") or {}).get("mode") == "report" for row in libraries):
+        explanation += "仅报告模式不会因双细胞标记而剔除条码，其他质控规则仍生效。"
+    explanation = f"<p>{explanation}</p>" if explanation else ""
+    comparisons = (summary.get("methods") or {}).get("stability") or []
+    partition_note = ""
+    if any("homogeneity" in row and "completeness" in row for row in comparisons):
+        partition_note = ("<p>比较表以左列分区为参照。每个右簇都只含一个左簇的成员时，同质性"
+                          "（homogeneity）为 1。每个左簇的成员都落入同一右簇时，完整性"
+                          "（completeness）为 1。两项数值有助于区分分辨率变化带来的分裂和合并。</p>")
     notes="".join("<li>"+h(str(v))+"</li>" for v in summary["warnings"])
     html=f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>注释前分析报告</title>
 <style>body{{font:16px/1.65 system-ui,sans-serif;max-width:1000px;margin:2em auto;padding:0 20px;color:#203a32}}img{{max-width:100%}}table{{border-collapse:collapse;width:100%}}td,th{{padding:.4em;text-align:left;border-bottom:1px solid #ccd8d1}}p{{line-height:1.6}}</style>
 <h1>植物单细胞注释前分析</h1><p>共有 {summary['input_cells']:,} 个候选条码，保留 {summary['retained_cells']:,} 个，{summary['genes']:,} 个共有基因，主分区得到 {summary['clusters']} 个簇。</p>
-<h2>分捕获质控</h2><table><thead><tr><th>捕获</th><th>输入条码</th><th>保留条码</th><th>UMI 中位数</th><th>检出基因中位数</th></tr></thead><tbody>{rows}</tbody></table>
-<img src="qc.png" alt="逐条码质控与各捕获保留数"><h2>聚类与样本构成</h2><img src="embedding.png" alt="UMAP 聚类和捕获分布"><p>图中细胞多于五万时显示随机抽样。完整坐标和分区见 cells.tsv；聚类稳定性及成员重叠见 cluster_comparison.tsv 和 cluster_membership_overlap.tsv。</p>
+<h2>分捕获质控</h2><table><thead><tr><th>捕获</th><th>输入条码</th><th>保留条码</th><th>UMI 中位数</th><th>检出基因中位数</th>{scrublet_header}</tr></thead><tbody>{rows}</tbody></table>{explanation}
+<img src="qc.png" alt="逐条码质控与各捕获保留数"><h2>聚类与样本构成</h2><img src="embedding.png" alt="UMAP 聚类和捕获分布"><p>图中细胞多于五万时显示随机抽样。完整坐标和分区见 cells.tsv，聚类稳定性及成员重叠见 cluster_comparison.tsv 和 cluster_membership_overlap.tsv。</p>{partition_note}
 <h2>复核事项</h2><ul>{notes}</ul><p>交接对象 analysis.h5ad 含完整分析基因轴、原始计数层、特征选择、PCA、UMAP、邻居图和分区。身份判定由后续注释人员完成。</p></html>"""
     (out/"report.html").write_text(html,encoding="utf-8")
 
@@ -174,7 +256,7 @@ def _quality_data(spec,cfg,reference,out,progress):
     objects,records,warnings,inputs=[],[],[],[]
     progress(8,"读取原始计数并按物理捕获检查质量")
     for i,lib in enumerate(libs):
-        obj,rec,notes=_capture(lib,reference,cfg,predict=True)
+        obj,rec,notes=_capture(lib,reference,cfg,predict=True,keep_design=True)
         capture_dir=out/"captures"/f"{i+1:03d}"
         capture_dir.mkdir(parents=True,exist_ok=True)
         if lib.get("corrected_path"):
@@ -244,9 +326,8 @@ def run_analysis(spec, outdir, progress=None):
         return result
     progress(49,"归一化、选择分析特征并计算主成分")
     methods=reduce_and_cluster(obj,cfg,out,progress,warnings)
-    cells=obj.obs.copy()
-    cells["UMAP1"]=obj.obsm["X_umap"][:,0];cells["UMAP2"]=obj.obsm["X_umap"][:,1]
-    cells.to_csv(out/"cells.tsv",sep="\t",index_label="cell_id")
+    from .cell_table import write_cell_table
+    write_cell_table(obj, out/"cells.tsv")
     progress(82,"绘制质控与嵌入图并回读分析对象")
     figures(obj,qc,out)
     obj.uns["workbench"]={"version":"1","reference_id":str(reference.get("id","custom")),
@@ -268,7 +349,7 @@ def run_analysis(spec, outdir, progress=None):
     summary={"status":"completed","input_cells":len(qc),"retained_cells":obj.n_obs,"cells":obj.n_obs,
              "genes":obj.n_vars,"clusters":int(obj.obs.leiden.nunique()),"resolutions":cfg["resolutions"],
              "libraries":records,"methods":methods,"warnings":warnings,"readback_verified":True}
-    _report(out,summary)
+    _report(out,summary,qc)
     summary["artifacts"]=sorted(p.name for p in out.iterdir() if p.is_file())
     summary["elapsed_seconds"]=round(time.monotonic()-start,3)
     _json(out/"summary.json",summary)
@@ -302,9 +383,8 @@ def recluster(graph_h5ad, outdir, resolutions, seed=42, progress=None):
         if (source.parent/f).is_file():
             shutil.copyfile(source.parent/f,out/f)
     qc=pd.read_csv(out/"qc_cells.tsv",sep="\t",index_col=0)
-    cells=obj.obs.copy()
-    cells["UMAP1"]=obj.obsm["X_umap"][:,0];cells["UMAP2"]=obj.obsm["X_umap"][:,1]
-    cells.to_csv(out/"cells.tsv",sep="\t",index_label="cell_id")
+    from .cell_table import write_cell_table
+    write_cell_table(obj, out/"cells.tsv")
     progress(76,"导出新分区，验证沿用的图与坐标")
     figures(obj,qc,out)
     obj.write_h5ad(out/"analysis.h5ad",compression="gzip")
@@ -317,7 +397,7 @@ def recluster(graph_h5ad, outdir, resolutions, seed=42, progress=None):
     summary={**base,"status":"completed","action":"recluster","clusters":int(obj.obs.leiden.nunique()),
              "resolutions":cfg["resolutions"],"readback_verified":True,"parent_graph_sha256":parent_hash,
              "methods":{**base["methods"],"selected_resolution":main,"stability":comparison,"graph_reused":True}}
-    _report(out,summary)
+    _report(out,summary,qc)
     summary["artifacts"]=sorted(p.name for p in out.iterdir() if p.is_file())
     summary["elapsed_seconds"]=round(time.monotonic()-start,3)
     _json(out/"summary.json",summary)

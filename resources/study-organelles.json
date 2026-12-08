@@ -1,0 +1,20 @@
+[
+  {
+    "id": "tae-ke2025-aggregate",
+    "label": "小麦 Chinese Spring · Ke 根图谱聚合计数",
+    "species": "Triticum aestivum",
+    "assembly": "IWGSC.2.1.oneCpMt",
+    "release": "Ke et al. 2025 · GSE270342",
+    "id_namespace": "作者定义的 10x Gene Expression 聚合特征 ID",
+    "scope_note": "供采用该研究计数定义的矩阵手动选择。mitogenome 和 chlorogenome 各表示一个整细胞器计数行。比例以当前矩阵每个条码的全部表达 UMI 为分母；过滤过的基因轴会改变分母。",
+    "qc_only": true,
+    "auto_suggest": false,
+    "source_url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE270342",
+    "publication": "https://doi.org/10.1016/j.celrep.2025.115240",
+    "compartment_contigs": {"MH051716.1": "mitochondrial", "MH051715.1": "plastid"},
+    "captures": ["GSM8339904", "GSM8339907", "GSM8339909"],
+    "counts": {"mitochondrial": 1, "plastid": 1},
+    "file": "organelles/tae-ke2025-aggregate/genes.tsv",
+    "sha256": "1ccfb1a8bf829ec358da434dd50712c5fe677721c012b489e0f30aab32fcc47b"
+  }
+]

@@ -39,6 +39,8 @@
     "label": "水稻 Nipponbare",
     "species": "Oryza sativa",
     "assembly": "IRGSP-1.0",
+    "assembly_aliases": ["IRGSP1", "Os-Nipponbare-Reference-IRGSP-1.0"],
+    "assembly_source": "https://rapdb.dna.naro.go.jp/download/irgsp1.html",
     "release": "Ensembl Plants 62",
     "source_url": "https://ftp.ensemblgenomes.ebi.ac.uk/pub/plants/release-62/gff3/oryza_sativa/",
     "sources": [

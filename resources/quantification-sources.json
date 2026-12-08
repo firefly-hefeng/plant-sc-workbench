@@ -19,8 +19,15 @@
   },
   {
     "name": "3M-february-2018.txt.gz",
-    "url": "https://teichlab.github.io/scg_lib_structs/data/10X-Genomics/3M-february-2018.txt.gz",
+    "url": "https://raw.githubusercontent.com/10XGenomics/cellranger/a46b275724de6fc18b91792557289b02dc2e4888/lib/python/cellranger/barcodes/3M-february-2018.txt.gz",
     "bytes": 18350152,
+    "uncompressed_sha256": "843a6f7038db8cb3c06f3dc21cc69d04139ffa10689780518d7a9e42dc2e819b",
     "sha256": "6f5c08bd6c0c63e7cd4f62bc5ec47024baaf6b230524f313799b9f5431df7b37"
+  },
+  {
+    "name": "737K-august-2016.txt",
+    "url": "https://raw.githubusercontent.com/10XGenomics/cellranger/a46b275724de6fc18b91792557289b02dc2e4888/lib/python/cellranger/barcodes/737K-august-2016.txt",
+    "bytes": 12533760,
+    "sha256": "b0dda4b114d8fc7ea8def94fb472e6205c1831a72e3ac245ed13cc332d9f20d1"
   }
 ]

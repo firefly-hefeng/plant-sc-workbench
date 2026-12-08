@@ -1,0 +1,17 @@
+[
+  {
+    "id": "ensembl-plants-archive", "name": "Ensembl Plants 发布归档", "kind": "组装与基因注释", "access": "external_lookup",
+    "url": "https://ftp.ensemblgenomes.ebi.ac.uk/pub/plants/", "documentation": "https://jun2026-plants.ensembl.org/info/data/ftp/index.html",
+    "use": "按原研究记录的 release 和组装查找同版 FASTA 和 GTF，两件均可在建库页作为自带输入。"
+  },
+  {
+    "id": "pgnc", "name": "Plant Gene Nomenclature Committee（PGNC）", "kind": "基因命名与交叉引用", "access": "external_lookup",
+    "url": "https://plant.genenames.org/", "documentation": "https://github.com/PGNC-Plant-Gene-Nomenclature-Committee/Downloads",
+    "use": "按毛果杨 Potri 标识核对已编目的基因符号、记录和交叉引用。用于核实基因身份，查询结果仍须与研究的注释版本及表达特征逐项对应。"
+  },
+  {
+    "id": "rapdb-rgap", "name": "RAP-DB 日本晴基因编号对照", "kind": "水稻 RAP 与 RGAP/MSU7 基因编号", "access": "external_lookup",
+    "url": "https://rapdb.dna.naro.go.jp/converter/", "documentation": "https://doi.org/10.1186/s12284-026-00924-6",
+    "use": "核查日本晴 IRGSP-1.0 表达基因的 RAP 与 MSU7 编号。本地固定版为 rice-rap-msu7-20260205，以论文补表和官网表共同确认的双向唯一基因座给出目标；重复、歧义和未收录的输入均保留。"
+  }
+]

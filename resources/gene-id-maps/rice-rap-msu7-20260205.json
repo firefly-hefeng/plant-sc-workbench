@@ -1,0 +1,34 @@
+{
+  "id": "rice-rap-msu7-20260205",
+  "species": "Oryza sativa Japonica Group",
+  "cultivar": "Nipponbare",
+  "assembly": "Os-Nipponbare-Reference-IRGSP-1.0",
+  "namespaces": [
+    "RAP-DB (2026-02-05)",
+    "RGAP/MSU Release 7"
+  ],
+  "scope": "核对表达矩阵中已有的基因座 ID；发表表按转录本外显子重叠列出关系。每个可转换基因对需两个完整来源均双向唯一。本表不包括所有水稻基因。",
+  "file": "rice-rap-msu7-20260205.tsv.gz",
+  "table_sha256": "8828f8ec2e673e0566579c690ef49e2f439fa21f2262cf0f36b27b28c9758484",
+  "compressed_bytes": 199500,
+  "source_transcript_rows": 40103,
+  "rap_gene_ids": 35945,
+  "msu_gene_ids": 32942,
+  "row_status_counts": {
+    "reciprocal_unique": 31003,
+    "no_published_partner": 2366,
+    "ambiguous": 3071
+  },
+  "source": "Yoshihiro Kawahara et al. (2026). Rice Annotation Project Database (RAP-DB): Literature-Curated Gene Annotation and Integrated Omics Resources for Rice Functional Genomics and Molecular Breeding. Rice. Additional file 1, Tables S1 and S4.",
+  "publication": "https://doi.org/10.1186/s12284-026-00924-6",
+  "source_version": "PMC13396045.1",
+  "published_table": "https://pmc-oa-opendata.s3.amazonaws.com/PMC13396045.1/12284_2026_924_MOESM1_ESM.xlsx",
+  "published_table_sha256": "7c40c0ae8028a0446aa910e9c68563fe55c5680b0a020df6e35e48228a56ce48",
+  "license": "CC BY 4.0",
+  "attribution": "© The Author(s) 2026",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "adaptation": "从附表 S1 仅取 RAP/RGAP 两列，将转录本归至基因座、去除重复边，并以另一份固定官网表复核双向唯一关系。",
+  "independent_check": "https://rapdb.dna.naro.go.jp/download/archive/RAP-MSU_2026-02-05.txt.gz",
+  "independent_check_sha256": "75f3c7c2b81837ee0ec94c17b73ba36ae6e7c3f93192840399e8887553c77e00",
+  "provider": "https://rapdb.dna.naro.go.jp/converter/"
+}

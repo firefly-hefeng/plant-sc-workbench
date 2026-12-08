@@ -1,0 +1,32 @@
+.a11y-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip:focus-visible { z-index: 15; outline: 3px solid var(--green); }
+summary:focus-visible, [role="tab"]:focus-visible, [role="tabpanel"]:focus-visible, #content:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+[role="tabpanel"]:focus-visible, #content:focus-visible { outline-offset: -3px; }
+.rail :is(button,a):focus-visible { outline-color: #e0f5ad; outline-offset: -3px; }
+.tree-line .twist { flex-basis: 26px; min-height: 26px; align-items: center; }
+
+@media (max-width: 700px) {
+  .rail:not(.open) { visibility: hidden; }
+  .crumb { min-width: 0; flex: 1 1 0; }
+  .crumb .workspace-label, .crumb .slash { display: none; }
+  #crumb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #menuBtn { flex: none; width: 44px; height: 44px; }
+  .project-switch { min-height: 44px; min-width: 0; }
+  .rail .nav, .rail .step-link { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail { transition: none; }
+}

@@ -24,23 +24,33 @@ async function renderEmbedding(id,host){
   const data=await api(query('/api/embedding',{project:S.project.id,job:id}));
   const P=await getPlotly();
   if(!host.isConnected)return;
-  host.innerHTML='<div class="between plot-controls"><label class="inline">着色字段 <select id="colorBy" class="inline-input">'+options(data.groups,data.groups.includes('leiden')?'leiden':data.groups.includes('sample')?'sample':data.groups[0])+'</select></label><span class="hint">'+data.rows.length.toLocaleString()+' / '+data.total.toLocaleString()+' 个条码</span></div><div id="embeddingPlot" class="embed-canvas"></div><p class="hint" id="pickedCluster">点击散点查看条码和该组的完整成员数。</p>';
+  const colors=data.groups.length?'<label class="inline">着色字段 <select id="colorBy" class="inline-input">'+options(data.groups,data.groups.includes('leiden')?'leiden':data.groups.includes('sample')?'sample':data.groups[0])+'</select></label>':'<span>全部条码</span>';
+  host.innerHTML='<div class="between plot-controls">'+colors+'<span class="hint">绘图 '+data.rows.length.toLocaleString()+' / 全表 '+data.total.toLocaleString()+' 个条码</span></div>'+
+    '<div id="embeddingPlot" class="embed-canvas"></div><p class="hint" id="pickedCluster"></p>'+
+    '<details id="embeddingGroups" class="embedding-groups"><summary>查看各组条码数</summary><div class="scroll"><table class="table"><caption></caption><thead><tr><th scope="col">组别</th><th scope="col">完整坐标表</th><th scope="col">图中条码</th></tr></thead><tbody></tbody></table></div></details>';
   const canvas=host.querySelector('#embeddingPlot'),chooser=host.querySelector('#colorBy');
+  const members=host.querySelector('#embeddingGroups'),picked=host.querySelector('#pickedCluster');
   async function draw(){
-    const key=chooser.value,idx=data.columns.indexOf(key),groups=new Map();
-    for(const r of data.rows){const k=r[idx];if(!groups.has(k))groups.set(k,{x:[],y:[],ids:[]});const g=groups.get(k);g.x.push(+r[1]);g.y.push(+r[2]);g.ids.push(r[0]);}
+    const key=chooser?.value,idx=data.columns.indexOf(key),groups=new Map();
+    const counts=key?data.counts[key]:{'全部条码':data.total};
+    for(const r of data.rows){const k=key?r[idx]:'全部条码';if(!groups.has(k))groups.set(k,{x:[],y:[],ids:[]});const g=groups.get(k);g.x.push(+r[1]);g.y.push(+r[2]);g.ids.push(r[0]);}
+    picked.textContent='点击散点查看条码及其组别。';
+    members.querySelector('caption').textContent=key?'按 '+key+' 统计的条码数':'坐标表条码数';
+    members.querySelector('tbody').innerHTML=Object.entries(counts).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([group,total])=>
+      '<tr data-group="'+e(group)+'"><th scope="row">'+e(group||'（未填写）')+'</th><td>'+nfmt(total)+'</td><td>'+nfmt(groups.get(group)?.ids.length||0)+'</td></tr>').join('');
     const series=Array.from(groups).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([name,v],i)=>({type:'scatter',mode:'markers',name,x:v.x,y:v.y,customdata:v.ids,marker:{size:5,color:chartColors[i%chartColors.length],opacity:.78},hovertemplate:'%{customdata}<br>UMAP 1 %{x:.2f}<br>UMAP 2 %{y:.2f}<extra></extra>'}));
     await P.react(canvas,series,{margin:{l:48,r:12,t:14,b:76},xaxis:{title:{text:'UMAP 1'},zeroline:false},yaxis:{title:{text:'UMAP 2'},zeroline:false,scaleanchor:'x'},legend:{orientation:'h',y:-0.19},hovermode:'closest',font:{family:'system-ui',size:11}},{displaylogo:false,responsive:true,scrollZoom:true});
     if(!canvas.isConnected)return;
     canvas.removeAllListeners('plotly_click');
-    canvas.on('plotly_click',e=>{const p=e.points[0];host.querySelector('#pickedCluster').textContent=p.customdata+' · '+key+' = '+p.data.name+' · 全对象成员 '+data.counts[key][p.data.name]+' 个。';});
+    canvas.on('plotly_click',event=>{const point=event.points[0];picked.textContent=point.customdata+' · '+(key?key+' = ':'')+(point.data.name||'（未填写）')+' · 完整坐标表中 '+nfmt(counts[point.data.name])+' 个条码。';});
   }
-  chooser.onchange=()=>draw().catch(e=>toast(e.message,true));await draw();
+  if(chooser)chooser.onchange=()=>draw().catch(e=>toast(e.message,true));
+  await draw();
 }
 async function chartPreview(){
   if(!S.preview)return;
   const P=await getPlotly();
-  const div=document.querySelector('#qcScatter');if(!div)return;
+  const div=document.querySelector('#qcScatter');if(!div||!S.preview)return;
   const series=S.preview.libraries.flatMap((lib,i)=>[true,false].map(keep=>{
     const pts=(lib.preview_points||[]).filter(x=>Boolean(x[2])===keep);
     return {type:'scatter',mode:'markers',name:lib.id+(keep?' · 保留':' · 排除'),x:pts.map(r=>r[0]),y:pts.map(r=>r[1]),marker:{size:5,opacity:.7,color:keep?chartColors[i%chartColors.length]:'#cb6748'}};

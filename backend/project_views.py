@@ -5,7 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
-from .workspace import child, read_json
+from .storage import child, read_json
 from .ports import contract, artifact, task_bindings
 
 FIGURES = {"qc": "逐捕获质控", "pca": "主成分方差", "embedding": "UMAP 聚类与捕获",
@@ -48,7 +48,8 @@ def plots(store,project,job):
     if row["state"]!="succeeded":raise ValueError("请选择已完成的任务")
     out=base/"results"
     items=[]
-    if (out/"cells.tsv").is_file():
+    from .cell_table import has_umap_coordinates
+    if has_umap_coordinates(out/"cells.tsv"):
         items.append({"id":"umap","title":"交互 UMAP","kind":"interactive","source":(out/"cells.tsv").relative_to(root).as_posix()})
     comparison=out/"cluster_comparison.tsv"
     if comparison.is_file() and not (out/"cluster_comparison.png").is_file():

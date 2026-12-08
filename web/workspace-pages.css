@@ -25,3 +25,9 @@
 
 
 .binding-key{display:block;color:var(--muted);font-size:10px;font-weight:400;font-family:monospace;margin-top:2px}
+.embedding-groups { margin: 0 14px 14px; border-top: 1px solid var(--line); }
+.embedding-groups summary { width: fit-content; padding: 9px 2px; cursor: pointer; color: var(--green); font-size: 13px; }
+.embedding-groups .scroll { max-height: 19rem; overflow: auto; }
+.embedding-groups caption { text-align: left; padding: 5px 8px; color: var(--muted); font-size: 12px; }
+.embedding-groups th[scope=row] { font-weight: 500; overflow-wrap: anywhere; }
+.embedding-groups td { font-variant-numeric: tabular-nums; }

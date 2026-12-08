@@ -9,31 +9,55 @@ import shutil
 import subprocess
 import sys
 from urllib.parse import parse_qsl, quote, urlsplit
-from backend.catalog import DEFAULTS, discover
+from backend.catalog import CHEMISTRY_LAYOUTS, DEFAULTS, discover
 from backend.inspection import recommendation
 from backend.native_reports import report_service
-from backend.resources import list_references
-from backend.blocks import BLOCKS, recipe
+from backend.resources import gene_id_crosswalk, list_references, reference_assets
+from backend.blocks import BLOCKS, recipe, single_tools
 from dataclasses import asdict
 from backend.upstream import capabilities
 from backend.scheduler import registry_owner
-from backend.ports import TASKS, contract, module_definition
-from backend import project_views, stage_inputs, stage_files
+from backend.ports import TASKS, SINGLE_TOOLS, WORKFLOWS, contract, module_definition
+from backend import project_views, stage_inputs, stage_files, utilities
+from backend import assistant, gene_axes
 from backend.workspace import ROOT, Workspace, child, normalize_spec, preview_file
 
+
+class WorkbenchHTTPServer(ThreadingHTTPServer):
+    # Cold browser tabs open parallel connections for the tool's scripts and styles.
+    request_queue_size = 64
+
+
 class API:
-    def __init__(self,home,max_jobs=2):
-        self.store=Workspace(home,max_jobs)
+    def __init__(self,home,max_jobs=2,reference_cache=None):
+        self.store=Workspace(home,max_jobs,reference_cache)
     def get(self,path,q):
         w=self.store
-        if path=="/api/health":return {"ok":True,"product":"plant-sc-workbench","version":"0.1"}
-        if path=="/api/bootstrap":
+        locations={"home":str(w.home),"reference_cache":str(w.reference_cache) if w.reference_cache else None}
+        if path=="/api/assistant":
+            return assistant.configuration_status()
+        if path=="/api/health":return {"ok":True,"product":"plant-sc-workbench","version":"0.1","python":sys.executable,**locations}
+        if path in ("/api/bootstrap","/api/tool-catalog"):
             refs=[{**r,"name":r["label"]+" · "+r["assembly"]} for r in list_references()]
-            return {"projects":w.projects(),"references":refs,"defaults":DEFAULTS,"tools":capabilities(),
+            engines = {name: info for name, info in capabilities().items() if name != "cellranger"}
+            catalog={"workflows":WORKFLOWS,"references":refs,"defaults":DEFAULTS,"tools":engines,"chemistry_layouts":CHEMISTRY_LAYOUTS,
+                     "single_tools":single_tools(),"inspections":[gene_axes.TOOL],"utilities":utilities.catalog(),"reference_assets":reference_assets()}
+            if path=="/api/tool-catalog":
+                return catalog
+            return {**catalog,"projects":w.projects(),"stage_settings_merge":True,"quantification_mex_download":True,"quantification_sample_sheet":True,"assistant":assistant.configuration_status(),
+                    "reference_upload_roles":["custom_reference","comparison_gtf"],
+                    "index_directory_roles":list(stage_inputs.INDEX_DIRECTORY_ROLES),
                     "blocks":[{**asdict(b),**module_definition(b.id)} for b in BLOCKS],"tasks":{k:contract(k,True) for k in TASKS},
                     "demo_reference":"ath-tair10-62","demo_project_path":str(ROOT/"workspace"/"花分生组织示例"),
-                    "demo_path":str(ROOT/"examples"/"GSM5320262.h5ad"),"home":str(w.home)}
-        if path=="/api/project":return w.project(q["project"])
+                    "demo_path":str(ROOT/"examples"/"GSM5320262.h5ad"),**locations}
+        if path=="/api/project":
+            project = w.project(q["project"])
+            location = Path(project["path"])
+            try:
+                project["storage"] = {"drive": location.drive, "free_bytes": shutil.disk_usage(location).free}
+            except OSError:
+                project["storage"] = None
+            return project
         if path=="/api/projects":return {"projects":w.projects()}
         if path=="/api/queue":return w.queue.status()
         if path=="/api/jobs":return {"jobs":w.jobs(q["project"])}
@@ -56,17 +80,48 @@ class API:
             p=w.project(q["project"]);return embedding_table(child(p["path"],j["output"])/"cells.tsv")
         raise KeyError("接口不存在。")
     def post(self,path,b):
+        if path=="/api/assistant":
+            return assistant.ask(b)
+        if path.startswith("/api/utility/"):
+            return utilities.execute(path.removeprefix("/api/utility/"),b)
+        if path in ("/api/tool-plan","/api/tool-jobs"):
+            b={**b,"single_tool":True}
+            action=b.get("action")
+            if action not in SINGLE_TOOLS:
+                raise ValueError("请选择一项独立工具")
+            single_settings={"quantify":{"run_read_qc":False}, "pca":{"integration":"none"}, "qc":{"doublet_mode":"off"}}
+            if action in single_settings:
+                b={**b,"params":{**b.get("params",{}),**single_settings[action]}}
+            if action=="qc" and b.get("libraries"):
+                b={**b,"libraries":[{**lib,"params":{**lib.get("params",{}),"doublet_mode":"off"}} for lib in b["libraries"]]}
+            spec=self.store.prepare(b)[1]
+            plan=recipe(spec,capabilities())
+            if action == "quantify" and spec["params"].get("gene_id_map_sha256"):
+                plan["gene_id_map_sha256"] = spec["params"]["gene_id_map_sha256"]
+                b["params"] = {**b["params"], "gene_id_map_sha256": plan["gene_id_map_sha256"]}
+            plan["blocks"]=[block for block in plan["blocks"] if block["id"]==SINGLE_TOOLS[action]]
+            if (action=="read_qc" or (action=="quantify" and spec["params"]["quantifier"]=="cellranger")) and plan["ready"]:
+                from backend.upstream import plan_fastq
+                for lib in spec["libraries"]:
+                    params=spec["params"]
+                    try:
+                        plan_fastq(lib["path"],lib["prefix"],params.get("reference_dir") if
+                                   action=="quantify" and params["quantifier"]=="cellranger" else None,
+                                   chemistry=params["chemistry"],validate_layout=action=="quantify")
+                    except (OSError,ValueError) as error:
+                        plan["blocks"][0]["issues"].append(f"{lib['id']} · {error}")
+                        plan["blocks"][0]["state"]="blocked"
+                        plan["ready"]=False
+            if path=="/api/tool-plan":
+                return plan
+            if not plan["ready"]:
+                raise ValueError("；".join(issue for block in plan["blocks"] for issue in block["issues"]))
+            return self.store.submit(b)
         if path=="/api/stage-source":
             self.store.project(b["project"])
             return stage_inputs.describe(b["path"],b["role"],b.get("module"),b.get("params"))
         if path=="/api/stage-settings":
-            pid=self.store.project(b["project"])["id"]
-            settings=b["settings"]
-            if not isinstance(settings,dict) or not isinstance(settings.get("libraries"),list) or not isinstance(settings.get("bindings"),dict):
-                raise ValueError("工作位输入清单无效")
-            with self.store.connect() as db:
-                db.execute("INSERT OR REPLACE INTO stage_settings VALUES (?,?)",(pid,json.dumps(settings,ensure_ascii=False)))
-            return {"saved":True}
+            return stage_inputs.save_settings(self.store,b)
         if path=="/api/projects":return self.store.create_project(b["name"],b.get("path"))
         if path=="/api/files/mkdir":return project_views.make_dir(self.store,b)
         if path=="/api/files/copy":return project_views.copy_file(self.store,b)
@@ -84,6 +139,13 @@ class API:
             try:ref=recommendation(libs)
             except (KeyError,ValueError,OSError,TypeError):ref=None
             return {"libraries":libs,"recommendation":ref,"recommended_reference":ref["id"] if ref else None}
+        if path=="/api/compare-gene-ids":
+            spec=normalize_spec({"action":"qc", "libraries":b.get("libraries"), "single_tool":True}, bind_qc_candidates=False)
+            return gene_axes.compare(spec["libraries"], b.get("annotation_id"), b.get("comparison_gtf"))
+        if path=="/api/reference-coverage":
+            from backend.inspection import inspect_reference_coverage
+            spec=normalize_spec({**b,"action":"qc"})
+            return inspect_reference_coverage(spec["libraries"],spec["reference"])
         if path=="/api/qc-preview":
             from backend.analysis import preview_qc
             spec=normalize_spec(b)
@@ -136,11 +198,61 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<length<=1500000 or self.headers.get_content_type()!="application/json":return self.json(400,{"error":"需要 JSON 请求。"})
                 return self.json(200,self.server.api.post(path,json.loads(self.rfile.read(length))))
             if path=="/api/native-preview":return self.json(200,self.server.reports.document(self.server.api.store.locate(q)[1]))
+            if path=="/api/gene-id-crosswalk":
+                if len(parse_qsl(parsed.query,keep_blank_values=True))!=1 or not q.get("id"):
+                    return self.json(400,{"error":"请提供登记的基因编号对照 ID。"})
+                try:
+                    crosswalk,content=gene_id_crosswalk(q["id"])
+                except KeyError:
+                    return self.json(404,{"error":"未登记的基因编号对照 ID。"})
+                except (OSError,ValueError) as error:
+                    return self.json(503,{"error":str(error)})
+                self.send_response(200)
+                self.send_header("Content-Type","application/gzip")
+                self.send_header("Content-Disposition","attachment; filename*=UTF-8''"+quote(crosswalk["file"]))
+                self.send_header("Cache-Control","no-store")
+                self.send_header("X-Content-Type-Options","nosniff")
+                self.send_header("Content-Length",str(len(content)))
+                self.end_headers()
+                self.wfile.write(content)
+                return
+            if path=="/api/quantification-sample-sheet":
+                from backend.mex_download import sample_sheet
+                data=sample_sheet(self.server.api.store,q["project"],q["job"])
+                name=quote(q["job"]+"-libraries.tsv",safe="")
+                self.send_response(200)
+                self.send_header("Content-Type","text/tab-separated-values; charset=utf-8")
+                self.send_header("Content-Disposition","attachment; filename*=UTF-8''"+name)
+                self.send_header("X-Content-Type-Options","nosniff")
+                self.send_header("Cache-Control","no-store")
+                self.send_header("Content-Length",str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if path=="/api/quantification-mex":
+                from backend.mex_download import open_bundle, write_bundle
+                with open_bundle(self.server.api.store,q["project"],q["job"],q["capture"],q["port"]) as (name,members):
+                    self.send_response(200)
+                    self.send_header("Content-Type","application/zip")
+                    self.send_header("Content-Disposition","attachment; filename*=UTF-8''"+quote(name,safe=""))
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.send_header("Connection","close")
+                    self.close_connection=True
+                    self.end_headers()
+                    try:
+                        write_bundle(self.wfile,members)
+                    except OSError:
+                        # The HTTP headers are committed. End an interrupted transfer on this connection.
+                        self.close_connection=True
+                return
             if path=="/api/file":return self.serve_file(self.server.api.store.locate(q)[1],True,q.get("download")=="1")
             if path.startswith("/api/"):return self.json(200,self.server.api.get(path,q))
             if path in ("/files","/plots","/jobs","/panes"):return self.serve_file(ROOT/"web"/"index.html")
             return self.serve_file(child(ROOT/"web",path.lstrip("/") or "index.html"))
         except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
+        except assistant.AssistantError as e:self.json(e.status,{"error":str(e)})
+        except stage_inputs.SettingsConflict as e:self.json(409,{"error":str(e)})
         except FileNotFoundError as e:self.json(404,{"error":str(e)})
         except (ValueError,KeyError,TypeError,PermissionError,OSError) as e:self.json(400,{"error":str(e)})
         except Exception as e:
@@ -152,10 +264,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--port",type=int,default=8876)
     p.add_argument("--home",default=str(ROOT/"workspace"))
+    p.add_argument("--reference-cache", help="共享公开基因组压缩原件的目录，可使用独立数据盘")
     p.add_argument("--max-jobs",type=int,default=2)
     args=p.parse_args()
-    with registry_owner(args.home), ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
-        server.api=API(args.home,args.max_jobs)
+    with registry_owner(args.home), WorkbenchHTTPServer(("127.0.0.1",args.port),Handler) as server:
+        server.api=API(args.home,args.max_jobs,args.reference_cache)
         print(f"植物单细胞工作台 http://127.0.0.1:{server.server_port}",flush=True)
         with report_service(server.server_port) as server.reports:
             try:server.serve_forever()

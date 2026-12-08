@@ -1,35 +1,54 @@
-const stageOutputs={1:['quantify','read_qc','build_reference'],2:['quality','analysis'],3:['pca','features','from_qc','analysis'],4:['graph','umap','leiden','recluster','from_qc','analysis']};
 let stageRequest=0;
-function stageMatchesJob(j){
-  const allowed=stageOutputs[S.step];
-  return !allowed||allowed.includes(j.action)||(S.step===1&&j.action==='analysis'&&j.has_reads);
-}
+function stageMatchesJob(j){return S.tool==='joint'?['analysis','quality','from_qc'].includes(j.action):j.action===S.tool}
 function outputJobs(){return S.jobs.filter(j=>j.state==='succeeded'&&stageMatchesJob(j))}
 function stageInputsHTML(){
   const row=(label,detail,key)=>'<div class="context-file">'+icon('file')+'<div>'+(key?'<button class="text-btn" data-input-folder="'+e(key)+'" title="在文件分区查看">'+e(label)+'</button>':'<strong>'+e(label)+'</strong>')+'<small title="'+e(detail)+'">'+e(detail)+'</small></div></div>';
   let rows=[];
-  if(stageRoles[S.step])rows=stageLibraries().map(l=>{
+  if(S.tool==='joint'&&jointDraft().source==='checkpoint'){
+    const parent=jointDraft().parent;
+    return parent?row('qc.h5ad','来源质控任务 '+parent):'<p class="hint">选择本项目的质控检查点。</p>';
+  }
+  if(stageRoles[S.step]&&!standalone.includes(S.tool)&&S.tool!=='build_reference')rows=stageLibraries().map(l=>{
+    if(['joint','qc','merge','ambient'].includes(S.tool)){
+      const raw=l.kind==='raw'?l.path:l.raw_path,candidates=l.kind==='raw'?l.filtered_path:l.path;
+      if(raw&&candidates){
+        const capture=captureId(l)+' · ';
+        return row(capture+'原始液滴矩阵',raw,raw===l.path?l.id:null)+
+          row(capture+'候选条码矩阵',candidates,candidates===l.path?l.id:null);
+      }
+    }
     const members=l.input_files||[];
-    if(!members.length)return row(lastName(l.path),l.id+' · '+l.path,l.id);
-    return row(l.id+' · '+(kindLabels[l.kind]||'文库'),members.slice(0,3).join(' · ')+(members.length>3?' 等 '+members.length+' 个文件':''),l.id);
+    const layer=countLayerText(l)?' · 原始计数 '+countLayerText(l):'';
+    if(!members.length)return row(lastName(l.path),captureId(l)+' · '+l.path+layer,l.id);
+    return row(captureId(l)+' · '+(kindLabels[l.kind]||'文库'),members.slice(0,3).join(' · ')+(members.length>3?' 等 '+members.length+' 个文件':''),l.id);
   });
-  if(stageModules[S.step]){
+  if(standalone.includes(S.tool)){
     const src=moduleInput();
     if(src.mode==='file'&&src.file)rows.push(row(lastName(src.file),src.file,objectKey(S.step,activeModule())));
     if(src.mode==='parent'){
-      const parent=q('#componentParent')?.value||src.parent||moduleParents(activeModule())[0]?.id;
+      const parent=q('#componentParent')?.value;
       if(parent){
         const job=S.jobs.find(j=>j.id===parent);
-        const filename=job?.action==='quality'?'qc.h5ad':standalone.includes(job?.action)?'component.h5ad':'analysis.h5ad';
+        const filename=job?objectFilename(job):'component.h5ad';
         const dir='runs/'+parent+'/results';
         rows.push('<div class="context-file">'+icon('file')+'<div><button class="text-btn" data-stage-folder="'+e(dir)+'" data-job="'+e(parent)+'">'+e(filename)+'</button><small>'+e((jobNames[job?.action]||'上游任务')+' · '+parent)+'</small></div></div>');
       }
     }
   }
-  if(S.step===1)for(const key of ['fasta','gtf','star_index','reference_dir','whitelist']){
+  if(S.tool==='build_reference'){
+    const source=S.boot.reference_assets?.genome_candidates?.find(r=>r.id===param('genome_candidate',''));
+    if(source)rows.push(row(source.label,source.assembly+' · '+source.release+' · FASTA / GTF'));
+  }
+  if(S.step===1)for(const key of toolParameterKeys(currentTool()).filter(k=>['fasta','gtf','star_index','whitelist','gene_id_map'].includes(k))){
     const path=S.draft.params[key];if(path)rows.push(row(lastName(path),path));
   }
-  if(S.step===2&&S.draft.params.clusters_tsv)rows.push(row(lastName(S.draft.params.clusters_tsv),S.draft.params.clusters_tsv));
+  if(S.step===2)for(const lib of stageLibraries()){
+    const keys=S.tool==='ambient'?['filtered_path','raw_path','clusters_tsv']:S.tool==='merge'?['qc_tsv','doublets_tsv','corrected_path']:[];
+    for(const key of keys)if(lib[key]){
+      const use=key==='doublets_tsv'?' · '+(lib.doublet_policy==='remove'?'剔除预测双细胞':'仅报告双细胞'):'';
+      rows.push(row(captureId(lib)+' · '+lastName(lib[key])+use,lib[key]));
+    }
+  }
   if(S.draft.reference==='custom'&&S.draft.custom_reference&&stageRoles[S.step])rows.push(row(lastName(S.draft.custom_reference),S.draft.custom_reference));
   return rows.join('')||'<p class="hint">选择输入后在此显示。</p>';
 }
@@ -40,11 +59,17 @@ function stageFilesPanel(){
 }
 function refreshStageJobs(){
   if(S.view!=='work')return;
+  if(S.tool==='joint')refreshJointParents();
   renderStageInputsRail();refreshStageFiles();
-  for(const [id,actions] of [['componentParent',stageModules[S.step]?moduleParents(activeModule()):[]],['qualityParent',S.jobs.filter(j=>j.state==='succeeded'&&j.action==='quality')]]){
-    const select=q('#'+id);if(select&&document.activeElement!==select&&actions.length){
-      const value=select.value;select.innerHTML=options(actions.map(j=>[j.id,(jobNames[j.action]||j.action)+' · '+dateStr(j.created)+' · '+j.id.slice(0,8)]),value);
-    }
+  const mode=q('#stageMode'),select=q('#componentParent');
+  if(mode){
+    const jobs=moduleParents(activeModule());
+    if(mode.value==='parent'&&!jobs.length){render();return}
+    mode.innerHTML=inputModes(jobs,mode.value);
+  }
+  if(select&&document.activeElement!==select){
+    const value=select.value,actions=moduleParents(activeModule());
+    select.innerHTML=parentChoices(actions,value);
   }
 }
 async function refreshStageFiles(){
@@ -54,7 +79,7 @@ async function refreshStageFiles(){
   renderStageInputsRail();
   const jobs=outputJobs(),selected=stageBinding().output,job=jobs.find(j=>j.id===selected)||jobs[0];
   if(!job){++stageRequest;delete list.dataset.source;list.innerHTML='<p class="hint">此工作位尚无已完成的结果。</p>';picker.innerHTML='';return}
-  picker.innerHTML='<select aria-label="本步结果来源" id="stageOutputJob" class="inline-input">'+options(jobs.map(j=>[j.id,(jobNames[j.action]||j.action)+' · '+dateStr(j.created)+' · '+j.id.slice(0,8)]),job.id)+'</select>';
+  picker.innerHTML='<select aria-label="本步结果来源" id="stageOutputJob" class="inline-input">'+options(jobs.map(j=>[j.id,jobSourceLabel(j)]),job.id)+'</select>';
   if(list.dataset.source===job.id)return;
   const seq=++stageRequest;list.dataset.source=job.id;
   list.innerHTML='<p class="hint">读取结果文件…</p>';

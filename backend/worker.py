@@ -1,75 +1,16 @@
 """A reproducible, isolated analysis process. The parent owns cancellation."""
 from pathlib import Path
-from hashlib import sha256
-import inspect
-import json
 import os
 import platform
 import shutil
 import sys
 import traceback
 from importlib.metadata import version, PackageNotFoundError
-from .workspace import ROOT, read_json, write_json, timestamp
+from .storage import ROOT, read_json, timestamp, write_json
 from . import upstream
 from .ports import concrete_manifest, SINGLE_MODULES
 from .blocks import event, recipe, trace_to, step
-
-def file_id(path):
-    p=Path(path);h=sha256()
-    with p.open("rb") as f:
-        for block in iter(lambda:f.read(2**20),b""):h.update(block)
-    return {"path":str(p),"bytes":p.stat().st_size,"sha256":h.hexdigest()}
-
-def matrix_files(path):
-    p = Path(path)
-    if p.is_file():
-        return [p]
-    from .qc import source_files
-    return source_files(p)
-
-
-def input_identities(spec):
-    """Freeze consumed external files once, including parent sidecars and index assets."""
-    cfg = spec["params"]
-    paths = set()
-    has_reads = False
-    for lib in spec["libraries"]:
-        if lib.get("kind") == "fastq":
-            has_reads = True
-            selected = upstream.plan_fastq(lib["path"], lib["prefix"], None, chemistry=cfg["chemistry"])
-            paths.update(Path(p) for p in selected["files"])
-        else:
-            paths.update(matrix_files(lib["path"]))
-        for field in ("raw_path", "filtered_path", "corrected_path", "clusters_tsv"):
-            if lib.get(field):
-                paths.update(matrix_files(lib[field]))
-    if has_reads and spec["action"] in ("analysis", "quality", "quantify"):
-        if cfg["quantifier"] == "starsolo":
-            from .starsolo import quantification_assets
-            index, whitelist = quantification_assets(cfg)
-            paths.add(whitelist)
-        else:
-            index = Path(cfg["reference_dir"])
-        for f in index.rglob("*"):
-            if f.is_file() and (f.name in ("Genome", "SA", "SAindex", "reference.json", "index-source.json", "genomeParameters.txt")
-                                or f.name.startswith("chr") or f.suffix in (".tab", ".gtf", ".fa", ".fai", ".gz", ".bed", ".txt")):
-                paths.add(f)
-    parent = spec.get("checkpoint_h5ad") or spec.get("graph_h5ad")
-    if parent:
-        source = Path(parent)
-        paths.add(source)
-        sidecars = ["summary.json", "qc_cells.tsv", "qc_libraries.tsv"]
-        if spec.get("checkpoint_h5ad"):
-            sidecars.append("receipt.json")
-        else:
-            sidecars.extend(["environment.json", "pca_variance.tsv", "qc.png", "qc.svg"])
-        paths.update(source.parent / name for name in sidecars if (source.parent / name).is_file())
-    if spec.get("source_h5ad"):
-        paths.add(Path(spec["source_h5ad"]))
-    if spec.get("custom_reference"):
-        paths.add(Path(spec["custom_reference"]))
-    paths.update(Path(cfg[k]) for k in ("fasta", "gtf", "clusters_tsv") if cfg.get(k))
-    return [file_id(p) for p in sorted({p.resolve() for p in paths})]
+from .run_evidence import archive_implementation, file_id, implementation_identities, input_identities, output_identities
 
 def run(base):
     base=Path(base).resolve(); spec=read_json(base/"request.json");action=spec["action"];params=spec["params"]
@@ -80,14 +21,16 @@ def run(base):
     write_json(base/"workflow.json",workflow)
     if not workflow["ready"]:
         raise ValueError("；".join(reason for row in workflow["blocks"] for reason in row["issues"]))
-    implementation=sorted((ROOT/"backend").glob("*.py"))+sorted((ROOT/"resources"/"r").glob("*.R"))
-    initial_sources=[file_id(p) for p in implementation]
+    initial_sources=implementation_identities(ROOT)
     def progress(value,message=""):
         if isinstance(value,str) and not isinstance(message,str):value,message=message,value
         if isinstance(value,str):value,message=5,value
         write_json(base/"progress.json",dict(progress=max(0,min(99,int(value))),message=str(message)))
     progress(1,"核对输入与参考");started=timestamp()
     receipts=[]
+    if action == "build_reference" and spec.get("genome_source"):
+        from .genome_sources import prepare_pair
+        prepare_pair(spec, base, progress)
     ids=input_identities(spec)
     write_json(base/"inputs.json",ids)
     if action in SINGLE_MODULES:
@@ -96,17 +39,40 @@ def run(base):
         if source["sha256"]!=spec["source_sha256"]:
             raise ValueError("来源计算对象的指纹与提交时的登记值不符")
         run_component(spec,out)
+    elif action in ("qc","merge"):
+        from .capture_tools import quality_tables, merge_counts
+        if action=="qc":
+            quality_tables(spec,out)
+        else:
+            merge_counts(spec,out)
+    elif action in ("call","ambient"):
+        for idx, lib in enumerate(spec["libraries"],1):
+            folder=out/f"capture-{idx:03d}"
+            if action=="call":
+                data=upstream.call_droplets(lib["path"],folder,fdr=params["fdr"],lower=params["lower"],
+                                            seed=params["seed"],niters=params.get("niters",10000))
+            else:
+                data=upstream.correct_ambient(lib["path"],lib["filtered_path"],lib["clusters_tsv"],
+                                              folder,rho=params.get("rho"))
+                data["clusters_tsv"]=lib["clusters_tsv"]
+            receipts.append(dict(data,component=action,capture=lib["id"]))
     elif action=="recluster":
         from .analysis import recluster
         recluster(spec["graph_h5ad"],out,params["resolutions"],seed=params["seed"],progress=progress)
     elif action=="build_reference":
         with step("reference"):
+            engine_name = "STAR" if params["quantifier"] == "starsolo" else "Cell Ranger"
+            progress(10, f"正在准备输入并使用 {engine_name} 构建索引")
             if params["quantifier"]=="starsolo":
                 from .starsolo import index_assets
-                receipts.append(index_assets(params["fasta"],params["gtf"],out/"reference",int(params["threads"]),int(params["memory_gb"])))
+                receipts.append(index_assets(params["fasta"],params["gtf"],out/"reference",int(params["threads"]),int(params["memory_gb"]),
+                                             preserve_gene_ids=params.get("preserve_gene_ids",False)))
             else:
                 receipts.append(upstream.build_reference(params["fasta"],params["gtf"],out/"reference",name=params.get("ref_name","plant_ref"),threads=int(params["threads"]),memory_gb=int(params["memory_gb"])))
         receipts[-1]["component"]="reference"
+        if spec.get("genome_source"):
+            from .genome_sources import record_candidate_index
+            record_candidate_index(spec["genome_source"], receipts[-1])
     else:
         for idx,lib in enumerate(spec["libraries"]):
             stage=base/"intermediate"/f"capture-{idx+1:03d}";kind=lib.get("kind","matrix")
@@ -117,8 +83,7 @@ def run(base):
                 loc=dest/f"capture-{idx+1:03d}"
                 if action=="read_qc":
                     # read_qc only needs FASTQs. Preserve actual prefix and read identities.
-                    plan=upstream.plan_fastq(lib["path"],lib["prefix"],params.get("reference_dir") or None,
-                          include_introns=params["include_introns"],chemistry=params["chemistry"],threads=params["threads"],memory_gb=params["memory_gb"])
+                    plan=upstream.plan_fastq(lib["path"],lib["prefix"],None,threads=params["threads"],validate_layout=False)
                     receipts.append(dict(upstream.read_qc(plan,loc,progress=progress),component="reads",capture=lib["id"]));continue
                 if params["quantifier"]=="starsolo":
                     from .starsolo import quantify
@@ -134,6 +99,10 @@ def run(base):
                     data=upstream.run_fastq(plan,loc/"count",progress=progress,run_read_qc=False)
                 receipts.append(dict(data,component="quantify",capture=lib["id"]))
                 if action=="quantify":continue
+                if "quantification_reference" in spec:
+                    assembly = data.get("reference_identity", {}).get("reference_id") or spec["quantification_reference"]["id"]
+                    if assembly and assembly != "none":
+                        lib["reference_id"] = assembly
                 lib.update(path=data["raw_path"],filtered_path=data["filtered_path"],kind="raw");kind="raw"
             if kind not in ("raw","fastq") and params["cell_calling"]=="emptydrops" and lib.get("raw_path"):
                 lib.update(filtered_path=lib["path"],path=lib["raw_path"],kind="raw");kind="raw"
@@ -169,19 +138,11 @@ def run(base):
     shutil.copyfile(base/"inputs.json",out/"inputs.json")
     shutil.copyfile(base/"workflow.json",out/"workflow.json")
     shutil.copyfile(ROOT/"backend"/"replay_run.py",out/"replay.py")
-    backend_hashes=[file_id(p) for p in implementation]
-    if initial_sources!=backend_hashes:raise RuntimeError("计算期间组件版本发生变化，请使用冻结版本重试。")
-    write_json(out/"source-versions.json",backend_hashes)
-    # Archive the exact analysis implementation for review, independent of later updates.
-    code=out/"code";code.mkdir(exist_ok=True)
-    for p in implementation:shutil.copy2(p,code/p.name)
+    archive_implementation(ROOT,out/"code",initial_sources)
+    write_json(out/"source-versions.json",initial_sources)
     event("export","completed")
     shutil.copyfile(base/"block-events.jsonl",out/"block-events.jsonl")
-    outputs=[file_id(p) for p in sorted(out.rglob("*")) if p.is_file() and p!=out/"receipt.json"]
-    # Include durable upstream products in the inventory even in an end-to-end task.
-    intermediates=base/"intermediate"
-    if intermediates.is_dir():
-        outputs.extend(file_id(p) for p in sorted(intermediates.rglob("*")) if p.is_file())
+    outputs=output_identities(out,base/"intermediate")
     plan=read_json(base/"workflow.json")
     manifest=concrete_manifest(base,spec,plan,receipts,ids,outputs)
     write_json(out/"task-io.json",manifest)
@@ -192,7 +153,8 @@ def run(base):
         if isinstance(item,(list,tuple)):return [jsonable(v) for v in item]
         return item
     write_json(out/"receipt.json",dict(status="completed",action=action,started=started,finished=timestamp(),inputs=ids,outputs=outputs,
-        reference=spec["reference"].get("id"),parent_job=spec.get("parent_job"),upstream=jsonable(receipts)))
+        reference=spec["reference"].get("id"),parent_job=spec.get("parent_job"),upstream=jsonable(receipts),
+        **({"quantification_reference":spec["quantification_reference"]["id"]} if "quantification_reference" in spec else {})))
     progress(99,"结果已写入并计算校验值")
 if __name__=="__main__":
     directory=Path(sys.argv[1])

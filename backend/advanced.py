@@ -8,15 +8,31 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 from .blocks import block
+from .integration import UNKNOWN_METADATA, harmony_design_issue
 
 
 def label_key(resolution):
     return "leiden_" + str(float(resolution)).replace(".", "_")
 
 
+def graph_dimensions(requested, available, rep):
+    if available < 1:
+        raise ValueError(f"{rep} 没有可用于建图的维度。")
+    if requested is None:
+        return available
+    if type(requested) is not int or requested < 1:
+        raise ValueError("建图维数须为正整数，留空时使用全部输入维度。")
+    if requested > available:
+        raise ValueError(f"{rep} 只有 {available} 维，无法取前 {requested} 维建图。")
+    return requested
+
+
 @block("graph")
 def build_graph(obj, cfg, rep):
     import scanpy as sc
+    available = obj.obsm[rep].shape[1]
+    requested = cfg.get("graph_n_pcs")
+    used = graph_dimensions(requested, available, rep)
     k = min(cfg["n_neighbors"], obj.n_obs - 1)
     transformer = None
     if obj.n_obs >= 8192:
@@ -43,7 +59,18 @@ def build_graph(obj, cfg, rep):
         transformer = CompleteNeighbors(n_neighbors=k, random_state=cfg["seed"], n_jobs=1,
                                        n_trees=min(64, 5 + round(obj.n_obs**.5/20)),
                                        n_iters=max(5, round(np.log2(obj.n_obs))))
-    sc.pp.neighbors(obj, n_neighbors=k, use_rep=rep, random_state=cfg["seed"], transformer=transformer)
+    dimensions = {"representation": rep, "input_dimensions": int(available), "used_dimensions": int(used)}
+    native_rep = rep
+    if requested is not None and isinstance(obj.obsm[rep], pd.DataFrame):
+        # Scanpy uses NumPy column slicing for explicit n_pcs. Keep the labeled
+        # source intact and give downstream Scanpy calls the same numeric basis.
+        native_rep = "X_workbench_graph_basis"
+        while native_rep in obj.obsm:
+            native_rep += "_"
+        obj.obsm[native_rep] = obj.obsm[rep].iloc[:, :used].to_numpy()
+        dimensions["derived_basis"] = native_rep
+    sc.pp.neighbors(obj, n_neighbors=k, n_pcs=requested, use_rep=native_rep, random_state=cfg["seed"], transformer=transformer)
+    obj.uns["neighbors"]["workbench_dimensions"] = dimensions
     return k
 
 
@@ -59,10 +86,15 @@ def _neighbor_profile(coords, obs):
 
 @block("features")
 def prepare_features(obj, cfg):
-    import scanpy as sc
     if obj.n_obs < 10 or obj.n_vars < 3:
         raise ValueError("建图至少需要 10 个通过初筛的细胞和 3 个基因")
     obj.layers["counts"] = obj.X.copy()
+    layer = normalize_expression(obj, cfg)
+    return select_features(obj, cfg, layer)
+
+
+def normalize_expression(obj, cfg):
+    import scanpy as sc
     layer = cfg.get("analysis_layer", "counts")
     if layer not in {"counts", "soupx"} or layer not in obj.layers:
         raise ValueError("所选分析层不可用，请选择 counts 或具备来源的 soupx 层")
@@ -71,22 +103,39 @@ def prepare_features(obj, cfg):
         raise ValueError("选定分析层含有零计数细胞，请核对校正结果")
     sc.pp.normalize_total(obj, target_sum=cfg["target_sum"])
     sc.pp.log1p(obj)
+    return layer
+
+
+def select_features(obj, cfg, layer):
+    import scanpy as sc
     # Select HVGs from the declared expression layer without erasing non-HVGs.
-    detect = obj.layers[layer].getnnz(axis=0) >= max(1, int(cfg.get("min_cells_per_gene", 1)))
+    matrix = obj.X if layer == "X" else obj.layers[layer]
+    detect = np.asarray((matrix > 0).sum(axis=0)).ravel() >= max(1, int(cfg.get("min_cells_per_gene", 1)))
     if detect.sum() < 3:
         raise ValueError("符合检出条件的基因不足以做 PCA")
     tmp = obj[:, detect].copy()
     flavor = cfg.get("hvg_method", "seurat")
     if flavor not in ("seurat", "seurat_v3"):
         raise ValueError("hvg_method 可选 seurat 或 seurat_v3")
-    batch_key = "batch" if cfg.get("batch_hvg", False) and obj.obs.batch.nunique() > 1 else None
-    if flavor == "seurat_v3" and (tmp.layers[layer].data != np.floor(tmp.layers[layer].data)).any():
+    batch_key = None
+    if cfg.get("batch_hvg", False):
+        if "batch" not in tmp.obs:
+            raise ValueError("按批次选择高变基因需要 obs/batch；请选择全局方式或登记技术批次")
+        batch = tmp.obs["batch"].astype("string").str.strip()
+        if batch.isna().any() or batch.str.lower().isin(UNKNOWN_METADATA | {"未登记", "未知"}).any():
+            raise ValueError("按批次选择高变基因需要每个条码均有已登记的批次；请补齐或关闭按批次选择")
+        if batch.nunique() < 2:
+            raise ValueError("按批次选择高变基因需要至少两个已登记批次；单批次请关闭按批次选择")
+        tmp.obs["batch"] = pd.Categorical(batch)
+        batch_key = "batch"
+    count_values = matrix.data if sparse.issparse(matrix) else np.asarray(matrix)
+    if flavor == "seurat_v3" and (count_values != np.floor(count_values)).any():
         raise ValueError("seurat_v3 要求整数 UMI 层，请改用 seurat 或原始计数")
     if cfg["hvg"] >= tmp.n_vars:
         selected = np.ones(tmp.n_vars, bool)
         hvg_effective = "all_detected_features"
     else:
-        sc.pp.highly_variable_genes(tmp, flavor=flavor, layer=layer if flavor=="seurat_v3" else None,
+        sc.pp.highly_variable_genes(tmp, flavor=flavor, layer=layer if flavor=="seurat_v3" and layer != "X" else None,
                                     n_top_genes=cfg["hvg"], batch_key=batch_key)
         selected = tmp.var["highly_variable"].to_numpy()
         hvg_effective = flavor
@@ -110,16 +159,20 @@ def build_representation(obj, cfg, out, selected, warnings):
         raise ValueError("表达矩阵缺少可用于建图的变异")
     pd.DataFrame({"PC": np.arange(1,components+1), "variance":obj.uns["pca"]["variance"],
                   "proportion":obj.uns["pca"]["variance_ratio"]}).to_csv(out/"pca_variance.tsv",sep="\t",index=False)
+    return integrate_representation(obj, cfg, warnings)
+
+
+def integrate_representation(obj, cfg, warnings):
+    components = obj.obsm["X_pca"].shape[1]
     rep = "X_pca"
     integration = {"status": "not_requested", "selected": rep}
     if cfg["integration"] == "harmony":
-        table = pd.crosstab(obj.obs.batch, obj.obs.condition)
-        unknown = {"", "unspecified", "unknown", "na", "n/a", "nan", "none"}
-        incomplete = any(obj.obs[key].astype("string").fillna("").str.strip().str.lower().isin(unknown).any()
-                         for key in ("batch", "condition"))
-        if incomplete or len(table) < 2 or (table == 0).any().any() or obj.n_obs < 100:
-            integration["status"] = "ineligible"
-            warnings.append("批次或条件未知、批次少于两个、处理缺乏共同支持或细胞少于 100 个，使用未整合 PCA")
+        reason = harmony_design_issue(zip(obj.obs.batch, obj.obs.condition))
+        if reason is None and obj.n_obs < 100:
+            reason = "保留细胞少于 100 个"
+        if reason:
+            integration.update(status="ineligible", reason=reason)
+            warnings.append(f"Harmony 未执行：{reason}。可用表示为未整合 PCA。")
         else:
             import harmonypy
             result = harmonypy.run_harmony(obj.obsm["X_pca"], obj.obs, "batch", random_state=cfg["seed"],
@@ -167,20 +220,22 @@ def reduce_and_cluster(obj, cfg, out, progress, warnings):
     rep, components, integration = build_representation(obj, cfg, out, selected, warnings)
     rep=graph_representation(rep,cfg)
     if rep not in obj.obsm:
-        raise ValueError("所选建图表示未生成，请核对整合资格或选择原始 PCA")
+        reason=integration.get("reason") or "本次未生成要求的表示"
+        message=f"所选建图表示未生成：{reason}。请核对质控后的样本设计，或选择自动表示或原始 PCA。"
+        raise ValueError(message)
     progress(64, "计算邻居图、Leiden 分区和 UMAP")
     k = build_graph(obj, cfg, rep)
     embed_graph(obj, cfg)
     main, comparison = cluster_partitions(obj,cfg,out)
     return {"hvg":int(selected.sum()), "hvg_method":hvg_effective, "pca_components":components,"neighbors":k,
             "selected_resolution":main, "graph_components":int(connected_components(obj.obsp["connectivities"],directed=False)[0]),
-            "representation":rep,"analysis_layer":layer,"integration":integration,"stability":comparison}
+            **obj.uns["neighbors"]["workbench_dimensions"],"analysis_layer":layer,"integration":integration,"stability":comparison}
 
 
 @block("leiden")
 def cluster_partitions(obj, cfg, out, *, adjacency=None):
     import scanpy as sc
-    from sklearn.metrics import adjusted_rand_score
+    from sklearn.metrics import adjusted_rand_score, homogeneity_completeness_v_measure
     labels = OrderedDict()
     for r in cfg["resolutions"]:
         key = label_key(r)
@@ -198,8 +253,10 @@ def cluster_partitions(obj, cfg, out, *, adjacency=None):
     for a,b in list(itertools.combinations(labels,2)) + [(label_key(main), seed_key)]:
         v1, v2 = obj.obs[a].astype(str), obj.obs[b].astype(str)
         table = pd.crosstab(v1,v2)
+        homogeneity, completeness, _ = homogeneity_completeness_v_measure(v1, v2)
         comparison.append({"left":a,"right":b,"left_clusters":v1.nunique(),"right_clusters":v2.nunique(),
-                           "ARI":float(adjusted_rand_score(v1,v2))})
+                           "ARI":float(adjusted_rand_score(v1,v2)),
+                           "homogeneity":float(homogeneity), "completeness":float(completeness)})
         for ix,jx in zip(*np.nonzero(table.values)):
             n = int(table.iat[ix,jx])
             overlap_rows.append({"left":a,"right":b,"left_cluster":str(table.index[ix]),

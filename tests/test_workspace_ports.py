@@ -15,7 +15,7 @@ from backend.blocks import recipe
 
 class WorkspacePortsTests(unittest.TestCase):
     def test_catalog_has_typed_ports_and_method_source(self):
-        self.assertEqual(len(BLOCKS),13)
+        self.assertTrue({"normalize", "hvg", "integrate", "doublets"} <= {b.id for b in BLOCKS})
         for block in BLOCKS:
             definition=module_definition(block.id)
             self.assertTrue(definition["practice"]["source"].startswith("https://"))

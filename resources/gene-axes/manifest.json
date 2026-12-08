@@ -1,0 +1,92 @@
+[
+  {
+    "id": "ath-tair10-62",
+    "exon_genes": 32833,
+    "axis_sha256": "adca8f8d9f31a372b2fc5edf8e20b158f174c29963472c24a0f9de4eae07c380",
+    "source_sha256": "53580fe0b8b8593a5cee6e0925c94f172bded7b133f5deb09ec36885e3541f18"
+  },
+  {
+    "id": "osa-irgsp1-62",
+    "exon_genes": 38993,
+    "axis_sha256": "f6ddb542e85c4ea6e2930462bc571b8210590dced80e3f4f0479c8058d6c18df",
+    "source_sha256": "102f6c15e9652866c93e32c61b0568418449519b7b3b454ababcb1cd46be6bb6"
+  },
+  {
+    "id": "zma-b73v4-48",
+    "exon_genes": 46430,
+    "axis_sha256": "01222afb84272f362c2978e7aa57bb66c497557031245cb811a7be847861ecfa",
+    "source_sha256": "3f3c3b344a3a83bc2d637f647781846c87486daf68b119a3ab313f565cca376a"
+  },
+  {
+    "id": "tae-iwgsc-cs-v21-rs202504",
+    "exon_genes": 136850,
+    "axis_sha256": "d14a756e67f751a5b9b6d55ca454fc95c97101a9ab539e3298bdc2d44ada568c",
+    "source_sha256": "ba04d0500be0e695abbff7057d5873ee81de00bbac32cac08af44afc3b88ccaa",
+    "source_md5": "234ce74af7cbd2a8608a4437aabf7b9c"
+  },
+  {
+    "id": "gma-v40-rs202501",
+    "exon_genes": 54537,
+    "axis_sha256": "81ea2fd479f4f57fcb64fcbfc1e7f0ab373855d517d1708887c6e9692ff9cdad",
+    "source_sha256": "abd68a6cfa0af6fe53a981831257881e8da331e030364cf041f895af1f334baf",
+    "source_md5": "49590e7e4dce8ee23bc6e601c5493019"
+  },
+  {
+    "id": "gma-v21-ensembl52",
+    "exon_genes": 57147,
+    "axis_sha256": "48116b101e188a10dc4b1cc95ebc58220ef684a0c9f3c018cee4057030bff9d0",
+    "source_sha256": "6219de7925a4be3bf958beaca14b01e4bf0362e2d8f959f56f0ea22d44048ec2"
+  },
+  {
+    "id": "sly-slm-r21-rs202409",
+    "exon_genes": 40058,
+    "axis_sha256": "9dd289a846cb401b1916ba3d02b2ed11f4fcb71bdd1ab58b28ab2a429e25fd50",
+    "source_sha256": "2e1566df12192ec7b8028b1cb6307a126433229ce8026cfd676577b808875ea9",
+    "source_md5": "207e8594559ff0edfbe57fed56773045"
+  },
+  {
+    "id": "sbi-ncbiv3-rs101",
+    "exon_genes": 31740,
+    "axis_sha256": "6fa85e1eba72e0b876759e5a1e2979504fa1b4e02b26c1169ebc1f4890a8f13e",
+    "source_sha256": "05a7bc546e8eadeb9dad6f7035ebf99dd186c0e0f522d1eed29d549f6a0b93d5",
+    "source_md5": "0f0fb2bff02a3db2011d6a7a6bebe65d"
+  },
+  {
+    "id": "bna-da-ae-rs102",
+    "exon_genes": 114029,
+    "axis_sha256": "385e447296c15579234a27c4f5fd0f24bc8d08e7b551765af0a37c0f5b18475b",
+    "source_sha256": "e54817601cf617c394d154c0816faa8c169e20dd08f2a6efa4bc600db4501a57",
+    "source_md5": "cc58bb9850a07ed9439cc4ed41951e67"
+  },
+  {
+    "id": "csa-9930v3-rs102",
+    "exon_genes": 23635,
+    "axis_sha256": "76b0d264d608f0f869fa6b3c368de89981810caeac3d5fdaf4411ccabd6d8a44",
+    "source_sha256": "8ab221c7a5b9001e7a5b36ad7adc2e50da7da62e978528cceebe014cac14dec7",
+    "source_md5": "ce5e8b8db4b2461f769f0c65f503f32f"
+  },
+  {
+    "id": "vvi-asm3070453v1-rs202309",
+    "exon_genes": 28162,
+    "axis_sha256": "1a9bdc212d077f3edc4d6499d044fe4a3c42c4c6dc10da915bcce8894c72e002",
+    "source_sha256": "f3dccb1627c63e8c5077a4a63054ac87da36afd7ebae1bad27c6e5e0c6e82f80"
+  },
+  {
+    "id": "ptr-v41-rs102",
+    "exon_genes": 33253,
+    "axis_sha256": "9a4fbf7ea9e15e86ffeb266bd2febf894d44b110c00cdad232376851e5b22f8f",
+    "source_sha256": "635d805905eb695e565a3b28ceaf056e80c3a829784a7b7c00aa0bda0a9acbee"
+  },
+  {
+    "id": "mtr-a17v5-rs202504",
+    "exon_genes": 38019,
+    "axis_sha256": "a067aebbcff1e8965a42898cc45514e32e4de58a8b63aec7da083ef3b2941de2",
+    "source_sha256": "04c3dac84b8208d011bffe61754a593fff600ed8c67d37456f14c5c0f550c0eb"
+  },
+  {
+    "id": "ptr-v4-ensembl63",
+    "exon_genes": 34699,
+    "axis_sha256": "83b1b22226f74e61a8f8192f9c2e8abb58a956a343b976fc097637432b5ec264",
+    "source_sha256": "6052746c6ef15fd1382bac537849f3a25b5236e631b5e566d0f393c0b1db8378"
+  }
+]

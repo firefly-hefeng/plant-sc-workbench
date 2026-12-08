@@ -40,14 +40,27 @@ function renderExplorer(){
   if(!S.project){target.innerHTML=hero('文件管理器','')+empty('folder','尚未选择项目','打开或创建工作项目后即可浏览文件。');return}
   if(treeScope!==scopeKey())resetTree();
   const crumbs=folderPath(S.dir).split('/').filter(Boolean);
-  const crumb='<button data-act="open-dir" data-path="">'+(S.scope==='input'?'输入目录':'项目')+'</button>'+crumbs.map((s,i)=>'<span>/</span><button data-act="open-dir" data-path="'+e(crumbs.slice(0,i+1).join('/'))+'">'+e(s)+'</button>').join('');
+  const crumb='<button data-act="open-dir" data-path=""'+(!crumbs.length?' aria-current="location"':'')+'>'+(S.scope==='input'?'输入目录':'项目')+'</button>'+crumbs.map((s,i)=>'<span>/</span><button data-act="open-dir" data-path="'+e(crumbs.slice(0,i+1).join('/'))+'"'+(i===crumbs.length-1?' aria-current="location"':'')+'>'+e(s)+'</button>').join('');
   const held=S.scope==='input'||S.dir==='runs'||S.dir.startsWith('runs/');
   const controls=btn('在系统中打开','reveal-dir','folderOpen')+btn('新建文件夹','mkdir-dialog','plus','primary',held?'disabled':'');
   const header=isDockView()?'<div class="dock-actions">'+controls+'</div>':hero('文件管理器',displayProject(),controls);
   const tree='<aside class="explorer-side">'+(isDockView()?'<button class="btn" data-dock-tree aria-expanded="'+dock.tree+'">'+icon('folder')+'目录树</button>':'<div class="pane-heading">目录树</div>')+'<select id="fileSource" class="inline-input" aria-label="文件来源">'+options(fileSources(),S.scope==='input'?'input:'+S.scopeLibrary:'project')+'</select><div id="folderTree">'+folderTreeHTML()+'</div></aside>';
-  const tools='<div class="file-actions"><input id="fileFilter" class="inline-input" aria-label="筛选本目录文件" placeholder="筛选文件名称…" value="'+e(S.fileFilter)+'"><div class="inline"><select id="fileOrder" aria-label="文件排序" class="inline-input">'+options([['name','名称排序'],['recent','最近修改'],['size','文件大小']],fileOrder)+'</select>'+btn('列表','list','files',S.fileMode==='list'?'soft':'')+btn('缩略图','gallery','picture',S.fileMode==='gallery'?'soft':'')+'</div></div>';
+  const tools='<div class="file-actions"><div class="file-filter-tools"><input id="fileFilter" class="inline-input" aria-label="筛选本目录文件" placeholder="筛选文件名称…" value="'+e(S.fileFilter)+'"><button type="button" class="text-btn" id="clearFileFilter" hidden>清除文件筛选</button></div><div class="inline"><select id="fileOrder" aria-label="文件排序" class="inline-input">'+options([['name','名称排序'],['recent','最近修改'],['size','文件大小']],fileOrder)+'</select>'+btn('列表','list','files',S.fileMode==='list'?'soft':'')+btn('缩略图','gallery','picture',S.fileMode==='gallery'?'soft':'')+'</div></div>';
   const listing=S.fileError?banner(S.fileError,true):S.loadingFiles?empty('folder','正在读取目录',''):fileRows();
-  target.innerHTML=header+'<div class="explorer-shell">'+tree+'<section class="explorer-list"><div class="pathbar"><button data-act="up-dir" aria-label="上一级" '+(!S.dir?'disabled':'')+'>↑</button>'+icon('folder')+crumb+'<span class="fill"></span>'+btn('刷新','refresh-files','refresh')+'</div>'+tools+'<div id="fileRows">'+listing+'</div><footer class="pane-foot"><span>'+S.files.length+' 项</span>'+btn('复制目录路径','copy-dir-path')+'</footer></section></div>';
+  target.innerHTML=header+'<div class="explorer-shell">'+tree+'<section class="explorer-list"><div class="pathbar"><button data-act="up-dir" aria-label="上一级" '+(!S.dir?'disabled':'')+'>↑</button>'+icon('folder')+crumb+'<span class="fill"></span>'+btn('刷新','refresh-files','refresh')+'</div>'+tools+'<div id="fileRows">'+listing+'</div><footer class="pane-foot"><span id="fileMatchCount" role="status"></span>'+btn('复制目录路径','copy-dir-path')+'</footer></section></div>';
+  const filter=target.querySelector('#fileFilter'),clear=target.querySelector('#clearFileFilter'),count=target.querySelector('#fileMatchCount');
+  function reflectFilter(){
+    const active=Boolean(filter.value.trim());
+    clear.hidden=!active;
+    const matches=folderEntries(filter.value);
+    const visible=S.fileMode==='gallery'?matches.filter(galleryEntry).length:matches.length;
+    count.textContent=S.loadingFiles||S.fileError?'':active||visible!==S.files.length?'显示 '+visible+' / '+S.files.length+' 项':S.files.length+' 项';
+  }
+  filter.addEventListener('input',reflectFilter);
+  clear.addEventListener('click',()=>{
+    filter.value='';filter.dispatchEvent(new Event('input',{bubbles:true}));filter.focus();
+  });
+  reflectFilter();
   if(!S.loadingFiles&&!S.fileError){
     warmDirectoryHandoffs();
     for(const dir of expandedDirs)if(!explorerTree.has(dir))getTree(dir).catch(err=>toast(err.message,true));
@@ -61,15 +74,23 @@ function fileOperation(kind,source=''){
   modalShow(copy?'复制到项目':'新建文件夹',content,'filesystem');
   const pid=S.project.id, sourceArgs=fileArgs(source);
   q('#targetName').focus();
-  q('#fileActionForm').onsubmit=async ev=>{
-    ev.preventDefault();const button=ev.target.querySelector('[type=submit]');button.disabled=true;
+  const form=q('#fileActionForm');
+  form.onsubmit=async ev=>{
+    ev.preventDefault();const button=form.querySelector('[type=submit]');if(button.disabled)return;button.disabled=true;
     try{
       const directory=q('#targetDirectory').value.trim(),name=q('#targetName').value;
-      await api('/api/files/'+(copy?'copy':'mkdir'),{...(copy?sourceArgs:{project:pid}),directory,name});
+      const result=await api('/api/files/'+(copy?'copy':'mkdir'),{...(copy?sourceArgs:{project:pid}),directory,name});
       if(S.project?.id!==pid)return;
-      dlg.close();S.scope='project';S.scopeLibrary='';resetTree();openDir(directory);
-      toast(copy?'已复制文件':'已创建文件夹');
-    }catch(err){q('#fileActionError').textContent=err.message;button.disabled=false}
+      toast((copy?'已复制文件：':'已创建文件夹：')+result.path);
+      if(!dlg.open||!dlg.contains(form))return;
+      dlg.close();S.scope='project';S.scopeLibrary='';resetTree();
+      const action=copy?'open-file':'open-dir';
+      openDir(directory,'#fileRows [data-act="'+action+'"][data-path="'+CSS.escape(result.path)+'"]');
+    }catch(err){
+      if(S.project?.id!==pid)return;
+      if(dlg.open&&dlg.contains(form)){q('#fileActionError',form).textContent=err.message;button.disabled=false}
+      else toast(err.message,true);
+    }
   };
 }
 

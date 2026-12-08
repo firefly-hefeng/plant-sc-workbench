@@ -1,10 +1,10 @@
 """Small project-scoped result index for the active work position, including legacy jobs."""
 from pathlib import Path
 from .project_views import job_base
-from .workspace import read_json
+from .storage import read_json
 
-MODULES={1:{"reads","reference","quantify"},2:{"qc","merge","ambient","call"},
-         3:{"features","pca"},4:{"graph","leiden","umap"},5:{"export"}}
+MODULES={1:{"reads","reference","quantify"},2:{"qc","merge","ambient","call","doublets"},
+         3:{"features","normalize","hvg","pca","integrate"},4:{"graph","leiden","umap"},5:{"export"}}
 PREFERRED={1:("multiqc_report.html","web_summary.html","quantification.json"),
            2:("qc.png","qc_cells.tsv","qc_libraries.tsv","qc.h5ad"),
            3:("pca.png","pca_variance.tsv","component.h5ad","analysis.h5ad"),

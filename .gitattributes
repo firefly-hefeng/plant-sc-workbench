@@ -1,0 +1,2 @@
+# The QC reference registry verifies the exact bytes of these published tables.
+resources/organelles/*/genes.tsv text eol=lf

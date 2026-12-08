@@ -1,8 +1,8 @@
 /* The two tab groups share the project and operate on independent file and plot selections. */
 const dockTabs={left:[['files','文件','folder'],['preview','预览','file']],right:[['plots','图表','picture'],['jobs','任务','history']]};
-function isDockView(){return S.view==='panes'||S.view==='work'}
+function isDockView(){return S.view==='panes'||(S.view==='work'&&!currentTool()?.utility)}
 function tabsFor(side){
-  if(S.view==='work'&&side==='left')return [...dockTabs.left,['upstream','上游输出','link'],['stage','本步文件','files']];
+  if(S.view==='work'&&side==='left')return [...dockTabs.left,...(handoffTarget()?[['upstream','项目结果','link']]:[]),['stage','工具文件','files']];
   return dockTabs[side];
 }
 const dock={left:'files',right:'plots',focus:'',preview:null,request:0,ratio:44,tree:false,expanded:false};
@@ -12,14 +12,14 @@ function resetDock(){
   Object.assign(dock,{left:'files',right:'plots',focus:'',preview:null,request:dock.request+1,tree:false,expanded:false});
 }
 function readDockRoute(req){
-  dock.left=tabsFor('left').some(([key])=>key===req.get('left'))?req.get('left'):(req.has('preview')?'preview':'files');
-  dock.right=req.get('right')==='jobs'?'jobs':'plots';
+  dock.left=tabsFor('left').some(([key])=>key===req.get('left'))?req.get('left'):(req.has('preview')?'preview':S.view==='work'?'stage':'files');
+  dock.right=req.get('right')==='jobs'||(S.view==='work'&&!req.has('right')&&!req.has('figure'))?'jobs':'plots';
   dock.focus=['left','right'].includes(req.get('focus'))?req.get('focus'):'';
   const path=folderPath(req.get('preview'));
   dock.preview=path?{path,scope:req.get('previewScope')==='input'?'input':'project',library:req.get('previewLibrary')||''}:null;
 }
 function dockRoute(){
-  return {left:dock.left==='files'&&!dock.preview?'':dock.left,right:dock.right==='plots'?'':dock.right,focus:dock.focus,
+  return {left:dock.left==='files'&&!dock.preview?'':dock.left,right:S.view==='work'?dock.right:dock.right==='plots'?'':dock.right,focus:dock.focus,
           preview:dock.preview?.path,previewScope:dock.preview?.scope==='input'?'input':'',previewLibrary:dock.preview?.library};
 }
 function dockGroup(side){
@@ -64,8 +64,9 @@ function resizeDockPlot(){
 let dockObserver;
 function mountDock(host){
   const project=S.project?.id||'';
-  if(host.dataset.project===project&&host.querySelector('#dockGrid')){applyDock();return false}
-  host.dataset.project=project;
+  const signature=tabsFor('left').map(([key])=>key).join(',');
+  if(host.dataset.project===project&&host.dataset.tabs===signature&&host.querySelector('#dockGrid')){applyDock();return false}
+  host.dataset.project=project;host.dataset.tabs=signature;
   dockObserver?.disconnect();
   if(!tabsFor('left').some(([key])=>key===dock.left))dock.left='files';
   host.innerHTML='<div class="dock-grid" id="dockGrid">'+dockGroup('left')+
@@ -76,7 +77,10 @@ function mountDock(host){
   return true;
 }
 function renderDock(){
-  if(!q('#globalDock'))$main.innerHTML=hero('分区工作区',displayProject())+'<div id="globalDock"></div>';
+  const host=q('#globalDock');
+  if(!host||host.dataset.project!==(S.project?.id||'')){
+    $main.innerHTML=hero('分区工作区',displayProject())+'<div id="globalDock"></div>';
+  }
   mountDock(q('#globalDock'));
 }
 async function loadDock(){
@@ -85,33 +89,37 @@ async function loadDock(){
 }
 function drawDockJobs(){
   const target=q('#dock-jobs');if(!target||dock.right!=='jobs')return;
-  target.innerHTML='<div class="dock-actions">'+btn('刷新','refresh-jobs','refresh')+'</div>'+
-    (S.jobs.length?'<div class="dock-joblist">'+S.jobs.map(j=>jobHTML(j)).join('')+'</div>':empty('history','还没有运行记录','提交分析后可以在此检查进度。'));
+  updateJobRegion(target,'<div class="dock-actions">'+btn('刷新','refresh-jobs','refresh')+'</div>'+
+    (S.jobs.length?'<div class="dock-joblist">'+S.jobs.map(j=>jobHTML(j)).join('')+'</div>':empty('history','还没有运行记录','提交分析后可以在此检查进度。')));
 }
 function updateDockJobs(previous){
   if(dock.right==='jobs'&&(activeJobs().length||previous!==S.jobs.map(j=>j.state+j.id).join('|')))drawDockJobs();
   if(S.view==='work'&&dock.left==='upstream'&&previous!==S.jobs.map(j=>j.state+j.id).join('|'))renderHandoffs();
-  if(!visual.job&&!visual.loading&&S.jobs.some(j=>j.state==='succeeded'))loadPlots();
-  else if(previous!==S.jobs.map(j=>j.state+j.id).join('|')){
+  const jobs=plotJobs(),changed=previous!==S.jobs.map(j=>j.state+j.id).join('|');
+  if(!visual.loading&&jobs.length&&((!visual.pinned&&!visual.job)||
+      (changed&&visual.error&&jobs.some(job=>job.id===visual.job))))loadPlots();
+  else if(changed){
     const picker=q('#plotJob');
-    if(picker)picker.innerHTML=options(S.jobs.filter(j=>j.state==='succeeded').map(j=>[j.id,dateStr(j.created)+' · '+(jobNames[j.action]||j.action)+' · '+j.id.slice(0,8)]),visual.job);
+    if(picker)picker.innerHTML=plotJobOptions(jobs);
   }
 }
 async function openDockFile(path,scope=S.scope,library=S.scopeLibrary,fragment=''){
   dock.preview={path,scope,library:scope==='input'?library:''};
   setDockTab('left','preview');
-  await drawDockPreview(fragment);
+  await drawDockPreview(fragment,true);
 }
-async function drawDockPreview(fragment=''){
+async function drawDockPreview(fragment='',focus=false){
   const el=q('#dock-preview'),file=dock.preview,request=++dock.request;
   if(!el)return;
-  if(!file||!S.project){el.innerHTML=empty('file','选择文件以预览','在文件页签中选择报告、表格、分析对象或其他文件。');return}
+  if(!file||!S.project){el.removeAttribute('aria-describedby');el.innerHTML=empty('file','选择文件以预览','在文件页签中选择报告、表格、分析对象或其他文件。');return}
   const args={project:S.project.id,...file};
   const title=lastName(file.path);
-  const toolbar='<div class="dock-preview-head"><strong>'+e(title)+'</strong><div class="inline"><span data-preview-input>'+fileHandoffAction(file.path,file.scope)+'</span><a class="btn" download href="'+e(query('/api/file',{...args,download:1}))+'">'+icon('install')+'下载</a></div></div>';
+  const toolbar='<div class="dock-preview-head"><strong id="dockPreviewName">'+e(title)+'</strong><div class="inline"><span data-preview-input>'+fileHandoffAction(file.path,file.scope)+'</span><a class="btn" download href="'+e(query('/api/file',{...args,download:1}))+'">'+icon('install')+'下载</a></div></div>';
   const footer='<div class="pane-foot">'+e(file.path)+'</div>';
   if(request!==dock.request)return;
   el.innerHTML=toolbar+'<div class="file-reader"></div>'+footer;
+  el.setAttribute('aria-describedby','dockPreviewName');
+  if(focus)el.focus();
   await readPreview(q('.file-reader',el),args,(path,hash)=>openDockFile(path,file.scope,file.library,hash),fragment,q('.dock-preview-head .inline',el));
 }
 function splitWidth(value,persist=false){
@@ -131,7 +139,7 @@ document.addEventListener('keydown',ev=>{
     const value={ArrowLeft:dock.ratio-3,ArrowRight:dock.ratio+3,Home:30,End:70}[ev.key];
     if(value!==undefined){ev.preventDefault();splitWidth(value,true)}
   }else if(ev.target.dataset.dockTab&&['ArrowLeft','ArrowRight','Home','End'].includes(ev.key)){
-    ev.preventDefault();const side=ev.target.dataset.side,keys=tabsFor(side).map(([k])=>k),idx=keys.indexOf(dock[side]);
+    ev.preventDefault();const side=ev.target.dataset.side,keys=tabsFor(side).map(([k])=>k),idx=keys.indexOf(ev.target.dataset.dockTab);
     const tab=ev.key==='Home'?keys[0]:ev.key==='End'?keys.at(-1):keys[(idx+(ev.key==='ArrowLeft'?keys.length-1:1))%keys.length];
     setDockTab(side,tab);q('#tab-'+tab).focus();
   }

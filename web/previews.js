@@ -10,7 +10,7 @@ function entryType(file){
   if(name.endsWith('.parquet'))return 'parquet';
   if(/\.(csv|tsv|tab)$/.test(logical))return 'table';
   if(/\.(md|markdown)$/.test(logical))return 'markdown';
-  if(/\.(txt|log|out|stats|jsonl?|ya?ml|py|r|sh|ps1|toml|ini|cfg|xml|mtx|fastq|fq|fasta|fa|fna|gtf|gff3?|bed|sam|vcf|rmd|rproj)$/.test(logical))return 'text';
+  if(/\.(txt|log|out|stats|jsonl?|ya?ml|py|r|sh|ps1|toml|ini|cfg|xml|mtx|fastq|fq|fasta|fa|fas|fna|gtf|gff3?|bed|sam|vcf|rmd|rproj)$/.test(logical))return 'text';
   return 'binary';
 }
 function localDocTarget(raw,path){

@@ -10,7 +10,7 @@ import zipfile
 
 LIMIT = 128 * 1024
 ROWS = 100
-TEXT = set(".txt .log .out .stats .md .markdown .json .jsonl .yaml .yml .py .r .sh .ps1 .toml .ini .cfg .html .htm .svg .xml .mtx .fastq .fq .fasta .fa .fna .gtf .gff .gff3 .bed .sam .vcf .rmd .rproj".split())
+TEXT = set(".txt .log .out .stats .md .markdown .json .jsonl .yaml .yml .py .r .sh .ps1 .toml .ini .cfg .html .htm .svg .xml .mtx .fastq .fq .fasta .fa .fas .fna .gtf .gff .gff3 .bed .sam .vcf .rmd .rproj".split())
 
 
 def hdf_preview(path):

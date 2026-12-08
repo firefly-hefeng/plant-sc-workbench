@@ -1,0 +1,20 @@
+.header-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
+#assistantOpen{background:var(--mint);color:var(--dark);border:1px solid #b5d0be;border-radius:7px;padding:7px 12px;font-size:13px;font-weight:650;white-space:nowrap}
+#assistantDialog{box-sizing:border-box;padding:0;width:min(550px,calc(100vw - 24px));max-height:85dvh;color:var(--ink);border:1px solid var(--line);border-radius:14px;overflow-y:auto;background:#fff;box-shadow:0 12px 48px #143d302b}
+#assistantDialog::backdrop{background:#142f294d}
+.assistant-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 22px;border-bottom:1px solid var(--line)}
+.assistant-head h2{font-size:20px;line-height:1.35;margin:0}.assistant-head p{margin:4px 0 0;color:var(--muted);font-size:13px}
+#assistantForm{padding:18px 22px 12px;display:grid;gap:7px}
+#assistantForm label,.assistant-options legend{font-size:14px;font-weight:650}
+#assistantForm textarea{box-sizing:border-box;resize:vertical;width:100%;min-height:62px;border:1px solid #a7baad;border-radius:7px;padding:9px 11px;color:var(--ink);background:#fff}
+#assistantForm .hint{margin:0;color:var(--muted);font-size:12px}
+.assistant-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:5px}
+#assistantAsk,.assistant-apply{background:var(--green);color:#fff;border:1px solid var(--green)}
+#assistantStatus{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#assistantResult:not(:empty){border-top:1px solid var(--line);padding:14px 22px 20px}
+.assistant-answer{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.65;margin:0 0 8px}
+.assistant-options{border:0;padding:0;margin:14px 0 10px;min-width:0}
+.assistant-options legend{padding:0 0 5px}
+.assistant-option{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.assistant-option input{margin-top:4px}.assistant-option strong,.assistant-option small{display:block;overflow-wrap:anywhere}.assistant-option small{margin-top:3px;font-size:12px;color:var(--muted)}
+@media(max-width:620px){.header-tools{gap:5px}.header-tools .project-switch{max-width:min(32vw,185px)}#assistantOpen{padding:6px 8px}.assistant-head,#assistantForm,#assistantResult:not(:empty){padding-left:15px;padding-right:15px}.top .crumb{overflow:hidden}}

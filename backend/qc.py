@@ -81,8 +81,71 @@ def count_layer_name(selection, available):
     return None if selection == "X" else selection
 
 
-def read_counts(path, counts_layer=None, *, corrected=False):
+DESIGN_FIELDS = ("sample", "condition", "batch", "modality", "species", "organ", "reference_id")
+
+
+def capture_design(obj, library, decisions=None):
+    """Combine barcode-level experimental design with explicit library metadata."""
+    merged = {}
+    for field in DESIGN_FIELDS:
+        default = library["id"] if field == "sample" else "unspecified"
+        value = str(library.get(field) or "").strip()
+        if field == "sample" and library.get("sample_is_capture_default") and value == library["id"]:
+            value = ""
+        inputs = []
+        for frame in (obj.obs, decisions):
+            if frame is None or field not in frame:
+                continue
+            column = frame[field]
+            if field == "sample" and "sample_from_capture" in frame:
+                mask = frame["sample_from_capture"].astype("string").str.strip().str.lower().map(
+                    {"true":True, "false":False, "1":True, "0":False, "":False})
+                if mask.isna().any():
+                    raise ValueError("sample_from_capture 需要布尔值")
+                column = column.mask(mask)
+            inputs.append(column.reset_index(drop=True))
+        if value:
+            inputs.append(pd.Series(value, index=range(obj.n_obs)))
+        if not inputs and field not in ("sample", "condition", "batch", "modality"):
+            continue
+        combined = pd.Series(pd.NA, index=range(obj.n_obs), dtype="string")
+        for source in inputs:
+            column = source.astype("string").str.strip()
+            column = column.mask(column.str.lower().isin({"", "unspecified", "未登记"}))
+            if (combined.notna() & column.notna() & combined.ne(column)).any():
+                raise ValueError(f"{library['id']} 的 {field} 在输入对象、条码表或文库登记间冲突")
+            combined = combined.fillna(column)
+        if field == "sample":
+            merged["sample_from_capture"] = combined.isna().to_numpy()
+        merged[field] = combined.fillna(default).to_numpy(dtype=object)
+    return merged
+
+
+def _h5ad_barcodes(obj, capture_id):
+    """Resolve within-capture keys without interpreting punctuation in external row names."""
+    if "capture" in obj.obs:
+        captures = obj.obs["capture"].astype("string")
+        missing = captures.isna() | captures.str.strip().str.lower().isin({"", "unknown", "unspecified", "未登记"})
+        known = captures[~missing].unique()
+        if len(known) > 1:
+            raise ValueError("H5AD 内含多个物理捕获，请用工作台 split_captures 按 obs.capture 拆分后分别登记")
+        if len(known) and missing.any():
+            raise ValueError("H5AD 的 obs.capture 仅部分已登记，请先核对缺失行的物理捕获编号")
+        if len(known) and capture_id is not None and known[0] != str(capture_id).strip():
+            raise ValueError(f"H5AD 的 obs.capture 为 {known[0]}，与登记的捕获 ID {capture_id} 不一致")
+    if not obj.obs_names.is_unique or (obj.obs_names == "").any():
+        raise ValueError("H5AD 的细胞行名必须非空且唯一")
+    if "barcode" not in obj.obs:
+        return obj.obs_names.astype(str)
+    barcode = obj.obs["barcode"].astype("string")
+    if barcode.isna().any() or barcode.str.strip().eq("").any() or barcode.duplicated().any():
+        raise ValueError("H5AD 的 obs.barcode 在同一捕获内必须非空且唯一，请核对原始条码")
+    return pd.Index(barcode.to_numpy(dtype=str))
+
+
+def read_counts(path, counts_layer=None, *, corrected=False, keep_design=False, capture_id=None):
     path = Path(path)
+    design = None
     if path.is_dir():
         matrix, features, barcodes = source_files(path)
         f = pd.read_csv(features, sep="\t", header=None, dtype=str, keep_default_na=False)
@@ -100,8 +163,10 @@ def read_counts(path, counts_layer=None, *, corrected=False):
     else:
         if path.suffix.lower() == ".h5ad":
             obj = ad.read_h5ad(path)
-            if "capture" in obj.obs and obj.obs["capture"].nunique(dropna=False) > 1:
-                raise ValueError("H5AD 内含多个物理捕获，请用工作台 split_captures 按 obs.capture 拆分后分别登记")
+            barcodes = _h5ad_barcodes(obj, capture_id)
+            if keep_design:
+                design = obj.obs.loc[:, [k for k in (*DESIGN_FIELDS,"sample_from_capture") if k in obj.obs]].copy()
+                design.index = barcodes
             layer = count_layer_name(counts_layer, obj.layers)
             if layer and layer not in obj.layers:
                 raise ValueError(f"文件缺少已选择的计数层 {layer}")
@@ -111,14 +176,23 @@ def read_counts(path, counts_layer=None, *, corrected=False):
         elif path.suffix.lower() in {".h5", ".hdf5"}:
             import scanpy as sc
             obj = sc.read_10x_h5(path, gex_only=True)
+            barcodes = obj.obs_names.astype(str)
             matrix = obj.X
         else:
             raise ValueError("支持 10x MEX 目录、10x H5 或 H5AD 计数文件")
         var = obj.var.copy()
-        barcodes = obj.obs_names.astype(str)
         if "gene_ids" in var:
-            var["gene_symbol"] = obj.var_names.astype(str)
-            var.index = pd.Index(var["gene_ids"].astype(str), name="gene_id")
+            ids = var["gene_ids"].astype(str)
+            original_names = obj.var_names.to_numpy(dtype=str)
+            if "gene_symbol" not in var:
+                var["gene_symbol"] = original_names
+            else:
+                symbols = var["gene_symbol"].astype("string")
+                missing = symbols.isna() | symbols.str.strip().eq("")
+                recoverable = missing & (original_names != ids.to_numpy())
+                if recoverable.any():
+                    var["gene_symbol"] = var["gene_symbol"].astype(object).where(~recoverable, original_names)
+            var.index = pd.Index(ids, name="gene_id")
         include = var["feature_types"].eq("Gene Expression").to_numpy() if "feature_types" in var else np.ones(len(var), bool)
         raw = sparse.csr_matrix(matrix)[:, include]
         var = var.iloc[np.flatnonzero(include)].copy()
@@ -131,7 +205,7 @@ def read_counts(path, counts_layer=None, *, corrected=False):
     raw = raw.astype(np.float32 if corrected else np.int64)
     raw.sum_duplicates()
     raw.eliminate_zeros()
-    return ad.AnnData(raw, obs=pd.DataFrame(index=barcodes), var=var)
+    return ad.AnnData(raw, obs=design if design is not None else pd.DataFrame(index=barcodes), var=var)
 
 
 def organelle_sets(reference):
@@ -186,7 +260,8 @@ def screen(metrics, cfg):
 
 def doublets(obj, metrics, eligible, cfg):
     metrics["doublet_score"] = np.nan
-    metrics["predicted_doublet"] = False
+    metrics["predicted_doublet"] = pd.Series(pd.NA, index=metrics.index, dtype="boolean")
+    metrics["doublet_call"] = "unassessed"
     if cfg["doublet_mode"] == "off":
         return {"status": "not_requested"}
     if eligible.sum() < 100:
@@ -198,10 +273,17 @@ def doublets(obj, metrics, eligible, cfg):
                        n_prin_comps=min(20, sub.n_obs - 2, sub.n_vars - 2), random_state=cfg["seed"],
                        use_approx_neighbors=False, verbose=False)
         threshold = sub.uns["scrublet"].get("threshold")
-        metrics.loc[sub.obs_names, "doublet_score"] = sub.obs["doublet_score"]
+        scores = sub.obs["doublet_score"].where(np.isfinite(sub.obs["doublet_score"]))
+        metrics.loc[sub.obs_names, "doublet_score"] = scores
+        scored = scores.index[scores.notna()]
+        metrics.loc[scored, "doublet_call"] = "score_only"
         if threshold is None or not np.isfinite(threshold):
             return {"status": "scores_only", "reason": "未找到自动判定阈值"}
-        metrics.loc[sub.obs_names, "predicted_doublet"] = sub.obs["predicted_doublet"].fillna(False).astype(bool)
+        calls = sub.obs["predicted_doublet"].astype("boolean").loc[scored].dropna()
+        if calls.empty:
+            return {"status": "scores_only", "reason": "未取得有效的逐条码判定"}
+        metrics.loc[calls.index, "predicted_doublet"] = calls
+        metrics.loc[calls.index, "doublet_call"] = np.where(calls, "predicted_doublet", "predicted_singlet")
         return {"status": "scored", "threshold": float(threshold), "eligible": int(eligible.sum()),
                 "predicted": int(metrics.predicted_doublet.sum()), "mode": cfg["doublet_mode"]}
     except (ValueError, RuntimeError, IndexError, ImportError, KeyError, ZeroDivisionError) as err:

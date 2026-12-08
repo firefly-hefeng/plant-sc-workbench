@@ -58,14 +58,26 @@ def main():
     here=args.result.resolve()
     sources=read(here/"source-versions.json")
     root=Path(os.environ.get("PLANT_WORKBENCH_ROOT",Path(sources[0]["path"]).parents[1])).resolve()
+    request = read(here/"parameters.json")
+    params = request.get("params", {})
+    archived_map = None
     for entry in read(here/"inputs.json"):
         if not matches(Path(entry["path"]),entry["sha256"]):
+            if (entry["path"] == params.get("gene_id_map") and entry["sha256"] == params.get("gene_id_map_sha256")):
+                archived_map = next((p for p in sorted(here.glob("capture-*/quantification/original-gene-ids/gene-id-map.json"))
+                                     if matches(p, entry["sha256"])), None)
+                if archived_map is not None:
+                    continue
             raise ValueError("输入文件版本已变化："+entry["path"])
     dest=args.destination.resolve()
     dest.mkdir(parents=True,exist_ok=False)
     current=all(matches(code_path(root,Path(e["path"])),e["sha256"]) for e in sources)
     execution_root=root if current else archived_engine(here,root,dest,sources)
-    shutil.copyfile(here/"parameters.json",dest/"request.json")
+    if archived_map is None:
+        shutil.copyfile(here/"parameters.json",dest/"request.json")
+    else:
+        params["gene_id_map"] = str(archived_map)
+        (dest/"request.json").write_text(json.dumps(request, ensure_ascii=False, indent=2), encoding="utf8")
     target_env=os.environ.copy()
     limits=read(here/"execution-environment.json").get("threads",{})
     target_env.update({k:v for k,v in limits.items() if v})

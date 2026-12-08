@@ -11,20 +11,142 @@ import re
 import shutil
 import subprocess
 import tempfile
+import zlib
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from .blocks import block
+from .catalog import CHEMISTRY_LAYOUTS
+from .fastq_files import paired_files
 
 PROJECT = Path(__file__).resolve().parents[1]
 R_SCRIPTS = PROJECT / "resources" / "r"
 SAMPLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,120}")
-FASTQ_NAME = re.compile(r"(.+)_S(\d+)_(?:L(\d{3})_)?R([12])_(\d{3})\.fastq\.gz")
 
 
 def _file_sha(path):
     with Path(path).open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+_GZIP_ERRORS = (gzip.BadGzipFile, EOFError, zlib.error)
+_REFERENCE_SCRATCH = ".workbench-fasta-gtf-"
+
+
+def validate_reference_input(path, role, *, verify_gzip=False):
+    """Check the first data record. On import, also verify every gzip member's CRC."""
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f"{role.upper()} 文件不存在：{path}")
+    compressed = path.suffix.lower() == ".gz"
+    try:
+        with (gzip.open(path, "rb") if compressed else path.open("rb")) as stream:
+            while True:
+                line = stream.readline(65536)
+                if not line:
+                    raise ValueError(f"{path.name} 缺少 {role.upper()} 数据记录。")
+                if role == "gtf" and line.startswith(b"##gff-version 3"):
+                    raise ValueError(f"{path.name} 是 GFF3。请提供同一组装的 GTF 注释。")
+                if line.startswith(b"#"):
+                    while line and not line.endswith(b"\n"):
+                        line = stream.readline(65536)
+                    continue
+                if line.strip():
+                    break
+            if role == "fasta":
+                if not line.startswith(b">") or not line[1:].strip():
+                    raise ValueError(f"{path.name} 缺少带序列名称的 FASTA 标题行。")
+                while line and not line.endswith(b"\n"):
+                    line = stream.readline(65536)
+                sequence = stream.readline(65536)
+                while sequence and not sequence.strip():
+                    sequence = stream.readline(65536)
+                if not sequence.strip() or sequence.lstrip().startswith(b">"):
+                    raise ValueError(f"{path.name} 的第一条 FASTA 序列为空。")
+            else:
+                fields = line.rstrip(b"\r\n").split(b"\t", 8)
+                if len(fields) != 9 or not fields[3].isdigit() or not fields[4].isdigit():
+                    raise ValueError(f"{path.name} 缺少制表符分隔的九列 GTF 记录和起止坐标。")
+                if re.match(rb"[\w.-]+=", fields[8].lstrip()):
+                    raise ValueError(f"{path.name} 的属性格式为 GFF3。请提供同一组装的 GTF 注释。")
+            if compressed and verify_gzip:
+                while stream.read(1024 * 1024):
+                    pass
+    except _GZIP_ERRORS as error:
+        raise ValueError(f"{path.name} 的 gzip 压缩数据无效或不完整。") from error
+
+
+def cleanup_reference_scratch(job_folder):
+    """Recover staged downloads and plain inputs after an external kill of this worker."""
+    job = Path(job_folder).resolve()
+    locations = [(job/"results"/"reference", _REFERENCE_SCRATCH, "", ("genome.fa", "genes.gtf")),
+                 (job, "genome-download-", "pair", ("genome.fna.gz", "genes.gtf.gz"))]
+    for folder, prefix, subdir, names in locations:
+        if folder.resolve() != folder:
+            continue
+        for scratch in folder.glob(prefix + "*"):
+            data = scratch / subdir
+            if scratch.resolve() != scratch or data.resolve() != data or not scratch.is_dir():
+                continue
+            if data.is_dir():
+                for name in names:
+                    (data / name).unlink(missing_ok=True)
+                if subdir:
+                    data.rmdir()
+            scratch.rmdir()
+
+
+class _DigestReader:
+    """Hash the same compressed bytes that gzip reads, including all members."""
+    def __init__(self, stream):
+        self.stream = stream
+        self.digest = hashlib.sha256()
+        self.md5 = hashlib.md5()
+
+    def read(self, size):
+        chunk = self.stream.read(size)
+        self.digest.update(chunk)
+        self.md5.update(chunk)
+        return chunk
+
+
+@contextmanager
+def reference_build_inputs(fasta, gtf, folder):
+    """Give both indexers plain files and retain hashes of the original and effective bytes."""
+    paths, sources = {}, {}
+    with ExitStack() as cleanup:
+        scratch = None
+        for role, value, filename in (("fasta", fasta, "genome.fa"), ("gtf", gtf, "genes.gtf")):
+            source = Path(value).resolve(strict=True)
+            compressed = source.suffix.lower() == ".gz"
+            if compressed:
+                if scratch is None:
+                    scratch = Path(cleanup.enter_context(tempfile.TemporaryDirectory(dir=folder, prefix=_REFERENCE_SCRATCH)))
+                plain = scratch / filename
+                digest = hashlib.sha256()
+                try:
+                    with source.open("rb") as raw, plain.open("xb") as writer:
+                        encoded = _DigestReader(raw)
+                        with gzip.GzipFile(fileobj=encoded, mode="rb") as reader:
+                            while chunk := reader.read(1024 * 1024):
+                                writer.write(chunk)
+                                digest.update(chunk)
+                except _GZIP_ERRORS as error:
+                    raise ValueError(f"{source.name} 的 gzip 压缩数据无效或不完整。") from error
+                plain_sha = digest.hexdigest()
+                original_sha = encoded.digest.hexdigest()
+            else:
+                plain = source
+                plain_sha = original_sha = _file_sha(source)
+            validate_reference_input(plain, role)
+            paths[role] = plain
+            sources[role] = {"path": str(source), "compression": "gzip" if compressed else "none",
+                             "source_sha256": original_sha, "uncompressed_sha256": plain_sha,
+                             "engine_path": str(plain)}
+            if compressed:
+                sources[role]["source_md5"] = encoded.md5.hexdigest()
+        yield paths, sources
 
 
 def _json(path, obj):
@@ -92,15 +214,47 @@ def read_tools():
 
 
 def capabilities():
-    from .starsolo import ASSETS,runtime
+    from .starsolo import installed_index,runtime
     current=dict(_detected_tools())
     linux=PROJECT/".runtime"/"soupx-linux"/"runtime.json"
     if os.name=="nt" and linux.is_file():
         info=json.loads(linux.read_text(encoding="utf-8"))
         current["soupx"]={"available":True,"version":info["version"],"detail":"WSL / conda-forge"}
     current["starsolo"]={"available":runtime(),"version":"2.7.11b","detail":"Linux / WSL",
-                          "tair10_index":(ASSETS/"TAIR10-62-index"/"index-source.json").is_file()}
+                          "tair10_index":installed_index("ath-tair10-62") is not None}
+    core = _core_wsl()
+    if core:
+        for name, version in core["versions"].items():
+            if not current.get(name, {}).get("available"):
+                current[name] = {"available":True, "version":version, "detail":core["backend"]}
+    current.update(_python_packages())
     return current
+
+
+@lru_cache(maxsize=1)
+def _python_packages():
+    from importlib.metadata import PackageNotFoundError, version
+    result = {}
+    for name in ("scanpy","anndata","numpy","scipy","pandas","scikit-learn","scikit-image","harmonypy",
+                 "igraph","leidenalg","pynndescent","umap-learn","scikit-misc"):
+        try:
+            result[name] = {"available":True,"version":version(name),"detail":"Python"}
+        except PackageNotFoundError:
+            result[name] = {"available":False,"detail":"Python 包缺失"}
+    result["scrublet"] = {**result["scanpy"],"detail":"scanpy.pp.scrublet"}
+    return result
+
+
+def _core_wsl():
+    marker = PROJECT / ".runtime/core-linux/runtime.json"
+    if os.name=="nt" and marker.is_file() and shutil.which("wsl") and (PROJECT/".runtime/soupx-linux/micromamba").is_file():
+        return json.loads(marker.read_bytes())
+
+
+def core_command(core, *args):
+    from .starsolo import linux_path
+    mamba = linux_path(PROJECT/".runtime/soupx-linux/micromamba")
+    return ["wsl.exe","-e",mamba,"run","-p",core["prefix"],*args]
 
 
 @lru_cache(maxsize=1)
@@ -181,64 +335,95 @@ def _cellranger():
     return binary, version
 
 
-def _first_record(path):
+def _first_record(path, mate):
     with gzip.open(path, "rb") as stream:
         h, seq, plus, quality = (stream.readline().strip() for _ in range(4))
     if not h.startswith(b"@") or not plus.startswith(b"+") or len(seq) != len(quality) or not seq:
         raise ValueError(f"FASTQ 首条记录不合法：{path.name}")
-    return re.sub(br"/[12]$", b"", h.split()[0]), len(seq)
+    tokens = h.split()
+    name = tokens[0]
+    # SRA exports may append a mate to accession.spot; Illumina may use /1, /2.
+    tagged = re.fullmatch(br"(@(?:SRR|ERR|DRR)\d+\.\d+)\.([12])", name) or re.fullmatch(br"(.+)/([12])", name)
+    if tagged:
+        if tagged[2] != mate:
+            raise ValueError(f"FASTQ 头部的 R1/R2 编号与文件名不符：{path.name}")
+        name = tagged[1]
+    if len(tokens) > 1 and re.match(br"^[12]:[YN]:", tokens[1]) and tokens[1][:1] != mate:
+        raise ValueError(f"FASTQ 头部的 R1/R2 编号与文件名不符：{path.name}")
+    return name, len(seq)
+
+
+def validate_cellranger_reference(path):
+    """Inspect the Cell Ranger reference tree used by mkref, import, and count."""
+    root = Path(path)
+    for name in ("reference.json", "fasta/genome.fa", "star/Genome", "star/SA", "star/SAindex",
+                 "star/genomeParameters.txt"):
+        entry = root / name
+        if not entry.is_file() or not entry.stat().st_size:
+            raise ValueError(f"Cell Ranger 参考目录缺少有效的 {name} 文件：{root}")
+    annotations = [root / "genes" / name for name in ("genes.gtf", "genes.gtf.gz")]
+    if not any(entry.is_file() and entry.stat().st_size for entry in annotations):
+        raise ValueError(f"Cell Ranger 参考目录缺少有效的 genes/genes.gtf 或 genes/genes.gtf.gz：{root}")
+    try:
+        metadata = json.loads((root / "reference.json").read_bytes())
+    except (ValueError, UnicodeError) as error:
+        raise ValueError(f"Cell Ranger 的 reference.json 格式无效：{root}") from error
+    if not isinstance(metadata, dict):
+        raise ValueError(f"Cell Ranger 的 reference.json 必须是描述参考的 JSON 对象：{root}")
 
 
 def plan_fastq(fastq_dir, sample, reference_dir, *, include_introns=True,
-               chemistry="auto", threads=4, memory_gb=16):
+               chemistry="auto", threads=4, memory_gb=16, validate_layout=True):
     if not SAMPLE.fullmatch(sample or ""):
         raise ValueError("请输入 FASTQ 文件名中的完整样本前缀。")
-    if type(include_introns) is not bool or chemistry not in ("auto", "SC3Pv3", "SC3Pv3_10"):
-        raise ValueError("支持 10x 3′ v3/v3.1，请显式指定是否计入内含子。")
+    if type(include_introns) is not bool or chemistry not in CHEMISTRY_LAYOUTS:
+        raise ValueError("请选择支持的 10x 3′ 条码布局并指定是否计入内含子。")
     _bounded_int(threads, "线程数", 1, 512)
     _bounded_int(memory_gb, "内存 GB", 1, 4096)
     root = Path(fastq_dir).resolve(strict=True)
     reference = Path(reference_dir).resolve(strict=True) if reference_dir else None
-    mandatory = ["reference.json", "fasta/genome.fa", "star/Genome", "star/genomeParameters.txt"]
-    if reference is not None and (not all((reference / f).is_file() for f in mandatory) or not any(
-            (reference / "genes" / f).is_file() for f in ("genes.gtf", "genes.gtf.gz"))):
-        raise ValueError("此目录缺少 Cell Ranger 已构建参考的索引、FASTA、GTF 或 reference.json。")
-    pairs = {}
-    for file in sorted(root.glob("*.fastq.gz")):
-        m = FASTQ_NAME.fullmatch(file.name)
-        if m and m[1] == sample:
-            pairs.setdefault((m[2], m[3], m[5]), {})[m[4]] = file
-    if not pairs or any(set(p) != {"1", "2"} for p in pairs.values()):
-        raise ValueError("输入目录下找不到完整 R1/R2 配对；请检查样本前缀和 lane。")
-    files = []
-    for p in pairs.values():
-        h1, length1 = _first_record(p["1"])
-        h2, _ = _first_record(p["2"])
+    if reference is not None:
+        validate_cellranger_reference(reference)
+    pairs = paired_files(root, sample, legacy_names=reference is not None)
+    read_pairs = []
+    for read1, read2 in pairs:
+        h1, length1 = _first_record(read1, b"1")
+        h2, length2 = _first_record(read2, b"2")
         if h1 != h2:
-            raise ValueError(f"首条读段的配对名称不匹配：{p['1'].name}")
-        minimum = 26 if chemistry=="SC3Pv3_10" else 28
-        if length1 < minimum:
-            raise ValueError(f"所选 10x v3 布局需要 R1 至少 {minimum} nt，实测 {length1} nt。请核对建库记录；已确认 v3 且仅测 10 nt UMI 时可显式选择短 UMI 布局。")
-        files.extend([str(p["1"]), str(p["2"])])
+            raise ValueError(f"首条读段的配对名称不匹配：{read1.name}")
+        minimum = 16 + CHEMISTRY_LAYOUTS[chemistry]["umi_length"]
+        if validate_layout and length1 < minimum:
+            raise ValueError(f"所选 10x 3′ 布局需要 R1 至少 {minimum} nt，实测 {length1} nt。请按捕获的建库记录选择条码布局。")
+        read_pairs.append(dict(r1=str(read1), r2=str(read2), first_r1_length=length1, first_r2_length=length2))
+    files = [pair[mate] for pair in read_pairs for mate in ("r1", "r2")]
     return dict(fastq_dir=str(root), sample=sample, reference_dir=str(reference) if reference else None,
                 include_introns=include_introns, chemistry=chemistry, threads=threads,
-                memory_gb=memory_gb, files=files, pairs=len(pairs))
+                memory_gb=memory_gb, files=files, pairs=len(pairs), read_pairs=read_pairs)
 
 
 @block("reads")
 def read_qc(plan, outdir, progress=None):
-    plan = plan_fastq(**{k:v for k,v in plan.items() if k not in ("files","pairs")})
+    plan = plan_fastq(**{k:v for k,v in plan.items() if k not in ("files","pairs","read_pairs")},validate_layout=False)
     fastqc, multiqc = read_tools()
-    if not fastqc or not multiqc:
+    core = _core_wsl()
+    if (not fastqc or not multiqc) and not core:
         raise RuntimeError("需在运行工作台的计算端安装 FastQC 和 MultiQC 后才能汇总测序质量。")
     folder = _dir(outdir)
     _report(progress, "正在计算逐文件 FastQC")
-    if len(fastqc)>1:
+    if not fastqc:
+        from .starsolo import linux_path
+        args=core_command(core,"fastqc","--threads",str(plan["threads"]),"--outdir",linux_path(folder),
+                          *[linux_path(p) for p in plan["files"]])
+    elif len(fastqc)>1:
         args = fastqc[:1]+["-Dfastqc.output_dir="+str(folder),"-Dfastqc.threads="+str(plan["threads"]),"-Dfastqc.quiet=true"]+fastqc[1:]+plan["files"]
     else:
         args = [*fastqc, "--threads", str(plan["threads"]), "--outdir", str(folder), *plan["files"]]
     _run(args, folder, "fastqc")
-    multi = [multiqc, "--outdir", str(folder), str(folder)]
+    if multiqc:
+        multi = [multiqc, "--outdir", str(folder), str(folder)]
+    else:
+        from .starsolo import linux_path
+        multi = core_command(core,"multiqc","--outdir",linux_path(folder),linux_path(folder))
     _run(multi, folder, "multiqc")
     report = folder / "multiqc_report.html"
     if not report.is_file():
@@ -250,7 +435,7 @@ def read_qc(plan, outdir, progress=None):
 def run_fastq(plan, outdir, progress=None, run_read_qc=False):
     binary, version = _cellranger()
     if not plan.get("reference_dir"):raise ValueError("定量需要一个已构建的参考索引。")
-    plan = plan_fastq(**{k:v for k,v in plan.items() if k not in ("files","pairs")})
+    plan = plan_fastq(**{k:v for k,v in plan.items() if k not in ("files","pairs","read_pairs")})
     folder = _dir(outdir)
     if run_read_qc:
         read_qc(plan, folder / "read_qc", progress)
@@ -276,16 +461,15 @@ def build_reference(fasta, gtf, outdir, *, name="plant_ref", threads=4, memory_g
     _bounded_int(memory_gb,"内存 GB",1,4096)
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,60}",name):
         raise ValueError("参考名仅可含字母、数字、连字符和下划线。")
-    fasta, gtf = [Path(p).resolve(strict=True) for p in (fasta,gtf)]
     folder = _dir(outdir)
-    cmd = [binary,"mkref",f"--genome={name}",f"--fasta={fasta}",f"--genes={gtf}",
-           f"--nthreads={threads}",f"--memgb={memory_gb}"]
-    _run(cmd,folder,"mkref")
+    with reference_build_inputs(fasta, gtf, folder) as (paths, sources):
+        cmd = [binary,"mkref",f"--genome={name}",f"--fasta={paths['fasta']}",f"--genes={paths['gtf']}",
+               f"--nthreads={threads}",f"--memgb={memory_gb}"]
+        _run(cmd,folder,"mkref")
     result = folder / name
-    if not (result/"reference.json").is_file() or not (result/"star"/"Genome").is_file():
-        raise ValueError("生成的参考缺少 STAR 索引或 reference.json。")
-    return _receipt(folder,{"reference_dir":str(result),"version":version,"command":cmd,
-                            "source_sha256":{str(p):_file_sha(p) for p in (fasta,gtf)}})
+    validate_cellranger_reference(result)
+    return _receipt(folder,{"reference_dir":str(result),"version":version,"command":cmd,"sources":sources,
+                            "source_sha256":{item["path"]:item["source_sha256"] for item in sources.values()}})
 
 
 def _component(folder, stem):
@@ -362,7 +546,8 @@ def _r(package, script, args, folder):
     binary = _rscript()
     linux=PROJECT/".runtime"/"soupx-linux"
     wsl_soup=package=="SoupX" and os.name=="nt" and (linux/"runtime.json").is_file()
-    if not binary and not wsl_soup:
+    core = _core_wsl() if package=="DropletUtils" and not _detected_tools()["emptydrops"]["available"] else None
+    if not binary and not (wsl_soup or core):
         raise RuntimeError(f"需要在计算端安装 Rscript 和 R 包 {package}。")
     # Windows Rscript can translate non-ASCII absolute argv paths in a system code page.
     # All R artifacts are in the job directory. Launch from there with exact relative names.
@@ -374,6 +559,10 @@ def _r(package, script, args, folder):
         prefix=json.loads((linux/"runtime.json").read_text(encoding="utf-8"))["prefix"]
         cmd=["wsl.exe","--cd",linux_path(folder),"-e",linux_path(linux/"micromamba"),"run","-p",prefix,
              "Rscript","--vanilla",script,*[a.replace(os.sep,"/") for a in argv]]
+    elif core:
+        from .starsolo import linux_path
+        cmd=core_command(core,"Rscript","--vanilla",script,*[a.replace(os.sep,"/") for a in argv])
+        cmd[1:1]=["--cd",linux_path(folder)]
     _run(cmd, folder, Path(script).stem, env=_r_env())
     return cmd
 

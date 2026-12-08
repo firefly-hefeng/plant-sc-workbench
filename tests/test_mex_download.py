@@ -122,3 +122,12 @@ class MexDownloadTests(TestCase):
         self.modules[0]["outputs"]["raw"] = [{"path":str(self.root/"runs"/"other"/"raw")}]
         self.sign()
         rejected()
+
+    def test_sample_sheet_restores_actual_quantification_reference(self):
+        self.sign(libraries=[{"capture":"A","reference_id":"capture-specific-ref"},{"capture":"B"}])
+        (self.base/"request.json").write_text(json.dumps({"quantification_reference":{"id":"ath-tair10-62"}}))
+        sheet = self.root/"project-libraries.tsv"
+        sheet.write_bytes(sample_sheet(self.store,"p1","job1"))
+        with sheet.open(encoding="utf-8-sig",newline="") as handle:
+            rows = list(csv.DictReader(handle,delimiter="\t"))
+        self.assertEqual([row["reference_id"] for row in rows],["capture-specific-ref","ath-tair10-62"])

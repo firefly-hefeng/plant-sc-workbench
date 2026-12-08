@@ -88,7 +88,8 @@ function renderRuns(){
   const fields='<div class="task-search"><label>查找任务<input type="search" id="jobSearch" placeholder="任务编号或工具名称" value="'+e(jobFilter.text)+'"></label>'+
     '<label>执行状态<select id="jobStateFilter">'+options([['','全部状态'],...Object.entries(jobLabels)],jobFilter.state)+'</select></label>'+
     '<button type="button" class="text-btn" id="resetJobFilter" hidden>清除任务筛选</button></div>';
-  $main.innerHTML=hero('任务与接口','按任务核对实际输入、运行参数和结果。',btn('刷新','refresh-jobs','refresh'))+
+  const exportLink=S.project?'<a class="btn" download href="'+e(query('/api/project-export',{project:S.project.id}))+'">'+icon('install')+'导出完整项目</a>':'';
+  $main.innerHTML=hero('任务与接口','按任务核对实际输入、运行参数和结果。',exportLink+btn('刷新','refresh-jobs','refresh'))+
     '<div id="queueState" class="hint"></div>'+card('项目任务','history',fields+'<div id="jobsList"></div>','<span id="jobCount" class="minor" role="status"></span>');
   const search=q('#jobSearch'),state=q('#jobStateFilter');
   function update(){filterProjectJobs();syncRoute(true)}

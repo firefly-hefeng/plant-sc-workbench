@@ -229,6 +229,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+            if path=="/api/project-export":
+                from backend.project_export import prepare_export, write_export
+                prepared=prepare_export(self.server.api.store,q["project"])
+                self.send_response(200)
+                self.send_header("Content-Type","application/zip")
+                self.send_header("Content-Disposition","attachment; filename*=UTF-8''"+quote(prepared["filename"],safe=""))
+                self.send_header("Cache-Control","no-store")
+                self.send_header("X-Content-Type-Options","nosniff")
+                self.send_header("Connection","close")
+                self.close_connection=True
+                self.end_headers()
+                try:
+                    write_export(self.wfile,prepared)
+                except (OSError,ValueError):
+                    # Once ZIP headers are committed, an inconsistent source ends the transfer.
+                    self.close_connection=True
+                return
             if path=="/api/quantification-mex":
                 from backend.mex_download import open_bundle, write_bundle
                 with open_bundle(self.server.api.store,q["project"],q["job"],q["capture"],q["port"]) as (name,members):

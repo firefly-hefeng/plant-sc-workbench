@@ -48,9 +48,12 @@ def _bundle_stem(capture, job, port):
 
 def sample_sheet(store, project, job):
     """Describe the extracted ZIPs relative to the sheet, with recorded design fields."""
-    _, _, _, io = _signed_quantification(store, project, job)
+    base, _, _, io = _signed_quantification(store, project, job)
     if io is None:
         raise ValueError("该历史作业缺少可核对的捕获接口清单。")
+    request_path = base/"request.json"
+    request = read_json(request_path) if request_path.is_file() else {}
+    quantification_reference = (request.get("quantification_reference") or request.get("reference") or {}).get("id", "")
     libraries = {row["capture"]: row for row in io["inputs"]["libraries"]}
     design = ("sample", "modality", "species", "organ", "condition", "batch", "reference_id")
     content = StringIO(newline="")
@@ -77,6 +80,8 @@ def sample_sheet(store, project, job):
         if not ports:
             raise ValueError(f"捕获 {capture} 缺少已签收的定量矩阵。")
         row = {field: lib.get(field, "") for field in design}
+        if not row["reference_id"] and quantification_reference != "none":
+            row["reference_id"] = quantification_reference
         if lib.get("sample_is_capture_default"):
             row["sample"] = ""
         raw = ports.get("raw")

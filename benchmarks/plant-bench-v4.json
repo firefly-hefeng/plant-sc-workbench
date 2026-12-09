@@ -1,0 +1,47 @@
+{
+  "schema": "plant-fullflow-bench/4",
+  "protocol": "docs/Bench-v4上游与批次整合协议.md",
+  "defaults": {
+    "min_counts": 1,
+    "min_genes": 1,
+    "doublet_mode": "report",
+    "ambient_mode": "soupx",
+    "integration": "none",
+    "threads": 4,
+    "seed": 42,
+    "resolution": 0.5,
+    "marker_top_n": 50,
+    "planned_tasks": 6,
+    "expected_successes": 5,
+    "expected_diagnostic_failures": 1
+  },
+  "soy_case": {
+    "id": "soybean-nodule2",
+    "species": "Glycine max",
+    "organ": "nodule",
+    "modality": "snRNA",
+    "reference": "gma-v40-rs202501",
+    "matrix": "E:/plant-sc-workbench-acceptance/soybean-GSE226149-axis-20261121-17/inputs/GSM7065811",
+    "expected_droplets": 1883871,
+    "expected_genes": 57147,
+    "expected_nonzero": 35712040,
+    "expected_umi": 48565100,
+    "author_nuclei": 7830,
+    "author_clusters": 11,
+    "marker_panel": "resources/markers/soybean-nodule-literature-v1.json",
+    "marker_panel_refseq": "resources/markers/soybean-nodule-literature-refseq-v1.json"
+  },
+  "denyer_case": {
+    "id": "denyer-wt",
+    "species": "Arabidopsis thaliana",
+    "organ": "root",
+    "modality": "scRNA",
+    "reference": "ath-tair10-62",
+    "matrix": "lab-notebook/012-学术议会与持续评测/round-006/counts/GSE123818_WT.csv.gz",
+    "expected_cells": 4727,
+    "expected_genes": 27629,
+    "expected_umi": 139272438,
+    "batch_levels": ["dc1", "dc2"],
+    "condition": "WT"
+  }
+}

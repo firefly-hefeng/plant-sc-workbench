@@ -1,0 +1,24 @@
+{
+  "species": "Glycine max",
+  "organ": "nodule",
+  "reference": "author-spatial-validation",
+  "modalities": ["snRNA"],
+  "evidence": {
+    "status": "group-level spatial marker evidence; not per-cell truth",
+    "source": "https://doi.org/10.1016/j.xplc.2024.100984"
+  },
+  "types": {
+    "infected": {
+      "positive": ["Glyma.17G195900", "Glyma.01G164600", "Glyma.15G210100", "Glyma.05G216000"],
+      "source": "Molecular Cartography infected nodule cells"
+    },
+    "uninfected": {
+      "positive": ["Glyma.06G235500", "Glyma.06G002000"],
+      "source": "Molecular Cartography uninfected nodule cells"
+    },
+    "senescing": {
+      "positive": ["Glyma.06G157400", "Glyma.04G208300", "Glyma.18G180800", "Glyma.16G100400"],
+      "source": "NAC039/NAC018 and senescence-associated oxidative stress markers"
+    }
+  }
+}

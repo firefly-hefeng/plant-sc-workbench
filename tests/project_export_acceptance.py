@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = os.environ.get("PLANT_TEST_URL", "http://127.0.0.1:8876")
 PROJECT = os.environ["PLANT_TEST_PROJECT"]
 JOB = os.environ["PLANT_TEST_JOB"]
+REPORT = os.environ.get("PLANT_TEST_REPORT")
 OUT = Path(os.environ.get("PLANT_TEST_OUT", ROOT/"validation"/"project-export"))
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -52,12 +53,13 @@ def main():
         checks.update(zip_entries=len(archive.namelist()), manifest_files=len(manifest["files"]),
                       hash_mismatches=mismatch,
                       has_result=f"runs/{JOB}/results/receipt.json" in archive.namelist(),
-                      has_methods="WORKBENCH-EXPORT-METHODS.md" in archive.namelist())
+                      has_methods="WORKBENCH-EXPORT-METHODS.md" in archive.namelist(),
+                      has_report=REPORT in archive.namelist() if REPORT else True)
     checks["page_errors"] = errors
     assert not errors, errors
     assert checks["mobile_no_horizontal_overflow"], checks
     assert checks["http_content_type"] == "application/zip", checks
-    assert checks["has_result"] and checks["has_methods"] and not mismatch, checks
+    assert checks["has_result"] and checks["has_methods"] and checks["has_report"] and not mismatch, checks
     (OUT/"acceptance.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(checks, ensure_ascii=False))
 

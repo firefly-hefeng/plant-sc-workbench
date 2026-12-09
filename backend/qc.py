@@ -221,7 +221,7 @@ def capture_metrics(obj, reference):
     counts = obj.X
     total = np.asarray(counts.sum(axis=1)).ravel()
     metrics["total_counts"] = total
-    metrics["n_genes"] = counts.getnnz(axis=1)
+    metrics["n_genes"] = np.asarray((counts != 0).sum(axis=1)).ravel()
     metrics["top1_gene_pct"] = 100 * counts.max(axis=1).toarray().ravel() / np.where(total > 0, total, np.nan)
     matches = {}
     for key, genes in organelle_sets(reference).items():
@@ -258,6 +258,25 @@ def screen(metrics, cfg):
     return pd.DataFrame(reasons, index=metrics.index), thresholds
 
 
+def _sample_comb_int64(dims, nsamp, *, random_state=None, method="auto"):
+    """Sample unique grid coordinates without sklearn's int32 population limit."""
+    from sklearn.utils import check_random_state
+    rng = check_random_state(random_state)
+    total = int(np.prod(dims))
+    values, seen = [], set()
+    while len(values) < nsamp:
+        draws = rng.randint(0, total, size=max(1024, nsamp-len(values)), dtype=np.int64)
+        for value in draws:
+            key = int(value)
+            if key not in seen:
+                seen.add(key)
+                values.append(key)
+                if len(values) == nsamp:
+                    break
+    indices = np.asarray(values, dtype=np.int64)
+    return np.vstack(np.unravel_index(indices, dims)).T
+
+
 def doublets(obj, metrics, eligible, cfg):
     metrics["doublet_score"] = np.nan
     metrics["predicted_doublet"] = pd.Series(pd.NA, index=metrics.index, dtype="boolean")
@@ -269,9 +288,21 @@ def doublets(obj, metrics, eligible, cfg):
     import scanpy as sc
     sub = obj[eligible].copy()
     try:
-        sc.pp.scrublet(sub, expected_doublet_rate=cfg["expected_doublet_rate"],
-                       n_prin_comps=min(20, sub.n_obs - 2, sub.n_vars - 2), random_state=cfg["seed"],
-                       use_approx_neighbors=False, verbose=False)
+        def run_scrublet():
+            sc.pp.scrublet(sub, expected_doublet_rate=cfg["expected_doublet_rate"],
+                           n_prin_comps=min(20, sub.n_obs - 2, sub.n_vars - 2), random_state=cfg["seed"],
+                           use_approx_neighbors=False, verbose=False)
+        if sub.n_obs*sub.n_obs <= np.iinfo(np.int32).max:
+            run_scrublet()
+        else:
+            from scanpy.preprocessing._scrublet import core
+            original = core.sample_comb
+            # Restore the process-local adapter even when the scientific call fails.
+            core.sample_comb = _sample_comb_int64
+            try:
+                run_scrublet()
+            finally:
+                core.sample_comb = original
         threshold = sub.uns["scrublet"].get("threshold")
         scores = sub.obs["doublet_score"].where(np.isfinite(sub.obs["doublet_score"]))
         metrics.loc[sub.obs_names, "doublet_score"] = scores

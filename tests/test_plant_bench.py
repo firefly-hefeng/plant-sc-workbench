@@ -48,9 +48,9 @@ class PlantBenchTests(TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             result = root/"markers.tsv"
-            pd.DataFrame({"group": ["A"]*2, "names": ["G1", "G2"], "logfoldchanges": [2., 1.],
+            pd.DataFrame({"group": [1]*2, "names": ["G1", "G2"], "logfoldchanges": [2., 1.],
                           "pct_nz_group": [0., .5], "pct_nz_reference": [0., .25]}).to_csv(result, sep="\t", index=False)
-            key = pd.DataFrame({"truth": ["A"], "original": ["cell"]})
+            key = pd.DataFrame({"truth": [1], "original": ["cell"]})
             panel = root/"panel.json"
             panel.write_text(json.dumps({"types": {"A": {"positive": ["G1", "G2", "G3"]}}}))
             score = marker_score(result, key, panel, "truth")
@@ -61,6 +61,8 @@ class PlantBenchTests(TestCase):
             self.assertEqual([row["rank"] for row in diagnostics], [1, 2, None])
             self.assertEqual([row["in_top_n"] for row in diagnostics], [True, True, False])
             self.assertAlmostEqual(diagnostics[0]["pct_nz_group"], 0.0)
+            json.dumps(score)
+            json.dumps(diagnostics)
         summary = {"methods": {"root_cell": "root", "root_method": "condition_earliest",
                               "group_pseudotime": [{"group": "Xylem Pole Pericycle", "median": .1},
                                                    {"group": "Lateral Root Primordia", "median": .2}]}}
@@ -82,3 +84,10 @@ class PlantBenchTests(TestCase):
                                             "background_genes":1000, "tested_sets":1,
                                             "excluded_query_genes":0, "padj_0_05":0}})
         self.assertEqual((ora["query_genes"], ora["padj_0_05"]), (84, 0))
+        from benchmarks.plant_bench import integration_score
+        integration = integration_score({"methods": {"integration": {"status":"computed", "selected":"X_pca_harmony",
+                                                                       "before":{"batch_mixing":.5, "condition_agreement":1.},
+                                                                       "after":{"batch_mixing":.1, "condition_agreement":1.},
+                                                                       "neighbor_retention":.8}}})
+        self.assertEqual(integration["after"]["batch_mixing"], .1)
+        self.assertEqual(integration["neighbor_retention"], .8)

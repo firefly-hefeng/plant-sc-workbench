@@ -88,7 +88,7 @@ def marker_score(result_path, key, panel_path, truth, top_n=50):
             positive = set(definition.get("positive", []))
             if not positive:
                 continue
-            rows.append({"group": group, "cell_type": cell_type, "top_n": len(selected),
+            rows.append({"group": str(group), "cell_type": cell_type, "top_n": len(selected),
                          "panel_markers": len(positive), "recovered": len(selected & positive),
                          "recall": len(selected & positive)/len(positive),
                          "author_cells": len(truth_values)})
@@ -105,7 +105,7 @@ def marker_diagnostics(result_path, panel_path, top_n=50):
         for cell_type, definition in panel["types"].items():
             for gene in definition.get("positive", []):
                 hits = ranked.index[ranked.names.astype(str) == gene].tolist()
-                row = {"group":group, "cell_type":cell_type, "gene":gene, "present":bool(hits),
+                row = {"group":str(group), "cell_type":cell_type, "gene":gene, "present":bool(hits),
                        "rank":hits[0]+1 if hits else None, "in_top_n":bool(hits and hits[0] < top_n)}
                 if hits:
                     hit = ranked.iloc[hits[0]]
@@ -164,3 +164,13 @@ def enrichment_score(summary):
     return {"source":methods["source"], "group":methods["group"], "query_genes":methods["query_genes"],
             "background_genes":methods["background_genes"], "tested_sets":methods["tested_sets"],
             "excluded_query_genes":methods["excluded_query_genes"], "padj_0_05":methods["padj_0_05"]}
+
+
+def integration_score(summary):
+    methods = summary["methods"] if "methods" in summary else summary
+    integration = methods["integration"]
+    result = {"status":integration["status"], "selected":integration["selected"]}
+    if "before" in integration:
+        result.update(before=integration["before"], after=integration["after"],
+                      neighbor_retention=integration["neighbor_retention"])
+    return result

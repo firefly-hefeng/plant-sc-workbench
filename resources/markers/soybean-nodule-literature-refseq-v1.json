@@ -1,0 +1,27 @@
+{
+  "species": "Glycine max",
+  "organ": "nodule",
+  "reference": "author-spatial-validation",
+  "modalities": ["snRNA"],
+  "id_namespace": "NCBI RefSeq GTF gene_id",
+  "source_panel": "resources/markers/soybean-nodule-literature-v1.json",
+  "id_transform": "Ensembl Glyma.xxGxxxxxx to RefSeq GLYMA_xxGxxxxxx; all ten source loci matched the GCF_000004515.6 matrix",
+  "evidence": {
+    "status": "group-level spatial marker evidence; not per-cell truth",
+    "source": "https://doi.org/10.1016/j.xplc.2024.100984"
+  },
+  "types": {
+    "infected": {
+      "positive": ["GLYMA_17G195900", "GLYMA_01G164600", "GLYMA_15G210100", "GLYMA_05G216000"],
+      "source": "Molecular Cartography infected nodule cells"
+    },
+    "uninfected": {
+      "positive": ["GLYMA_06G235500", "GLYMA_06G002000"],
+      "source": "Molecular Cartography uninfected nodule cells"
+    },
+    "senescing": {
+      "positive": ["GLYMA_06G157400", "GLYMA_04G208300", "GLYMA_18G180800", "GLYMA_16G100400"],
+      "source": "NAC039/NAC018 and senescence-associated oxidative stress markers"
+    }
+  }
+}

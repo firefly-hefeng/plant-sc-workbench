@@ -15,7 +15,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from backend.analysis import _capture, _merge, preview_qc
 from backend.advanced import normalize_expression, select_features
 from backend.capture_tools import merge_counts, quality_tables
-from backend.qc import doublets, parameters, read_counts
+from backend.qc import capture_metrics, doublets, parameters, read_counts
 
 
 class QualityControlTests(unittest.TestCase):
@@ -123,6 +123,11 @@ class QualityControlTests(unittest.TestCase):
         self.assertEqual(metrics.doublet_call.iloc[:5].tolist(),
                          ["unassessed", "predicted_doublet", "predicted_singlet", "unassessed", "score_only"])
         self.assertEqual(metrics.predicted_doublet.iloc[:5].tolist(), [pd.NA, True, False, pd.NA, pd.NA])
+
+    def test_capture_metrics_supports_csr_array(self):
+        obj = ad.AnnData(sparse.csr_array([[1, 0, 2], [0, 3, 0]]))
+        metrics, _ = capture_metrics(obj, {})
+        self.assertEqual(metrics.n_genes.tolist(), [2, 1])
 
     def test_optional_qc_columns_survive_mixed_merge(self):
         a = {"id":"a", "path":self.matrix("a", [[4,3,1],[0,1,2]])}

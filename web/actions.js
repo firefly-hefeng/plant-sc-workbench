@@ -268,6 +268,9 @@ async function handle(act,el){
     case 'zoom-fit':S.zoom=0;applyZoom();break;
     case 'zoom-in':changeZoom(1.35);break;
     case 'zoom-out':changeZoom(1/1.35);break;
+    case 'report-generate':break;
+    case 'report-select-all':reportState.selected=new Set(successfulReportJobs().map(job=>job.id));renderReport();break;
+    case 'report-select-none':reportState.selected.clear();renderReport();break;
     default:if(act.startsWith('stage-')){await stageAction(act,el);break}if(await handleWorkspaceAction(act,el))break;if(act.startsWith('job-'))await requireProject(()=>startJob(act.slice(4)));
   }
 }

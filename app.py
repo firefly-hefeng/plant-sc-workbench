@@ -123,6 +123,9 @@ class API:
         if path=="/api/stage-settings":
             return stage_inputs.save_settings(self.store,b)
         if path=="/api/projects":return self.store.create_project(b["name"],b.get("path"))
+        if path=="/api/project-report":
+            from backend.project_report import write_report
+            return write_report(self.store,b)
         if path=="/api/files/mkdir":return project_views.make_dir(self.store,b)
         if path=="/api/files/copy":return project_views.copy_file(self.store,b)
         if path=="/api/files/reveal":return project_views.reveal(self.store,b)
@@ -265,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path=="/api/file":return self.serve_file(self.server.api.store.locate(q)[1],True,q.get("download")=="1")
             if path.startswith("/api/"):return self.json(200,self.server.api.get(path,q))
-            if path in ("/files","/plots","/jobs","/panes"):return self.serve_file(ROOT/"web"/"index.html")
+            if path in ("/files","/plots","/jobs","/panes","/report"):return self.serve_file(ROOT/"web"/"index.html")
             return self.serve_file(child(ROOT/"web",path.lstrip("/") or "index.html"))
         except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):pass
         except assistant.AssistantError as e:self.json(e.status,{"error":str(e)})

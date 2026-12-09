@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/accessibility.css">
   <link rel="stylesheet" href="/catalog.css">
   <link rel="stylesheet" href="/assistant.css">
+  <link rel="stylesheet" href="/report.css">
 </head>
 <body>
   <a class="skip" href="#content">跳到当前工作区</a>
@@ -16,7 +17,7 @@
     <aside class="rail" id="rail">
       <div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M6 21C6 12 13 7 26 6c0 11-5 18-14 18" stroke="currentColor" stroke-width="1.7"/><path d="M6 27 21 12m-6 6v-6m-1 8h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span><div>植物单细胞<small>分析工作台</small></div></div>
       <div class="rail-label">工作空间</div>
-      <nav aria-label="工作空间"><button class="nav" data-view="catalog"><span data-icon="grid"></span>流程总览</button><button class="nav" data-view="panes"><span data-icon="layers"></span>分区工作区</button><button class="nav" data-view="files"><span data-icon="folder"></span>文件管理器</button><button class="nav" data-view="plots"><span data-icon="picture"></span>结果可视化</button><button class="nav" data-view="runs"><span data-icon="history"></span>任务与接口</button></nav>
+      <nav aria-label="工作空间"><button class="nav" data-view="catalog"><span data-icon="grid"></span>流程总览</button><button class="nav" data-view="panes"><span data-icon="layers"></span>分区工作区</button><button class="nav" data-view="files"><span data-icon="folder"></span>文件管理器</button><button class="nav" data-view="plots"><span data-icon="picture"></span>结果可视化</button><button class="nav" data-view="report"><span data-icon="report"></span>科研报告</button><button class="nav" data-view="runs"><span data-icon="history"></span>任务与接口</button></nav>
       <div class="rail-label second">主流程</div>
       <nav id="workflowNav" aria-label="主流程与工具"></nav>
       <div class="rail-bottom"><span class="dot" id="serverDot"></span><span id="serverStatus">正在连接计算服务</span></div>
@@ -56,5 +57,6 @@
   <script src="/work-dock.js" defer></script>
   <script src="/joint.js" defer></script>
   <script src="/assistant.js" defer></script>
+  <script src="/report.js" defer></script>
   <script src="/actions.js" defer></script>
 </body></html>

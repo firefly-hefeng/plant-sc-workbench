@@ -68,7 +68,7 @@ function card(title,ic,body,end='',cls=''){return '<section class="card '+cls+'"
 function empty(ic,title,description){return '<div class="empty">'+icon(ic)+'<strong>'+e(title)+'</strong>'+e(description)+'</div>'}
 function demoDisabled(act){
   return S.boot.read_only&&(/^(utility-run|utility-pick|job-|stage-(upload|pick|directory|path|choose)|custom-pick|project-pick)/.test(act)||
-    ['qc-preview','reference-coverage','compare-gene-ids','new-project','add-lib','edit-lib','library-doublets-pick','demo','use-output','mkdir-dialog','copy-entry','reveal-dir'].includes(act));
+    ['qc-preview','reference-coverage','compare-gene-ids','new-project','add-lib','edit-lib','library-doublets-pick','demo','use-output','mkdir-dialog','copy-entry','reveal-dir','report-generate'].includes(act));
 }
 function btn(label,act,ic='',style='',attrs=''){if(demoDisabled(act))attrs+=' disabled title="计算和文件操作可在本地工作台使用"';return '<button type="button" class="btn '+style+'" data-act="'+act+'" '+attrs+'>'+(ic?icon(ic):'')+e(label)+'</button>'}
 function textBtn(label,act,attrs=''){return '<button type="button" class="text-btn" data-act="'+act+'" '+attrs+'>'+e(label)+'</button>'}
@@ -153,7 +153,7 @@ function renderNav(){
   }).join('');
   qa('.nav').forEach(b=>{b.classList.toggle('active',b.dataset.view===S.view);if(b.dataset.view===S.view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   q('#crumbParent').innerHTML=S.view==='work'&&flow?'<a href="'+e(flowHref(flow.id))+'" data-flow="'+e(flow.id)+'">'+e(flow.title)+'</a><span class="slash"> / </span>':'';
-  q('#crumb').textContent=({catalog:'流程总览',flow:flow?.title,work:currentTool()?.title||'分析工具',panes:'分区工作区',files:'文件管理器',plots:'结果可视化',runs:'任务与接口'})[S.view];
+  q('#crumb').textContent=({catalog:'流程总览',flow:flow?.title,work:currentTool()?.title||'分析工具',panes:'分区工作区',files:'文件管理器',plots:'结果可视化',report:'科研报告',runs:'任务与接口'})[S.view];
   q('#projectName').textContent=S.project?.name||'选择或新建项目';
   $main.setAttribute('aria-label',q('#crumb').textContent);
   document.title=q('#crumb').textContent+' · 植物单细胞工作台';
@@ -203,7 +203,7 @@ function renderWork(){
   if(['qc','joint'].includes(S.tool)&&S.preview)chartPreview().catch(err=>toast(err.message,true));
 }
 function render(){
-  renderNav();if(S.view==='catalog')renderCatalog();else if(S.view==='flow')renderFlow();else if(S.view==='work')renderWork();else if(S.view==='panes')renderDock();else if(S.view==='files')renderExplorer();else if(S.view==='plots')renderPlots();else renderRuns();
+  renderNav();if(S.view==='catalog')renderCatalog();else if(S.view==='flow')renderFlow();else if(S.view==='work')renderWork();else if(S.view==='panes')renderDock();else if(S.view==='files')renderExplorer();else if(S.view==='plots')renderPlots();else if(S.view==='report')renderReport();else renderRuns();
 }
 function go(view){
   if(S.view!==view)leaveSourceView();

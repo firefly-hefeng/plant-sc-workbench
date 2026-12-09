@@ -1,4 +1,4 @@
-const pageNames={catalog:'/',flow:'/',work:'/',panes:'/panes',files:'/files',plots:'/plots',runs:'/jobs'};
+const pageNames={catalog:'/',flow:'/',work:'/',panes:'/panes',files:'/files',plots:'/plots',report:'/report',runs:'/jobs'};
 const jobNames={normalize:'表达归一化',hvg:'高变基因选择',integrate:'Harmony 批次校正',doublets:'双细胞评分',call:'有效条码识别',ambient:'环境 RNA 校正',qc:'逐捕获质控',merge:'文库对齐',analysis:'完整分析',quality:'质控与清洗',from_qc:'从清洗对象继续',recluster:'分辨率比较',quantify:'定量',read_qc:'测序质检',build_reference:'参考构建',features:'归一化与高变基因',pca:'主成分与批次诊断',graph:'邻居图',umap:'UMAP 嵌入',leiden:'Leiden 分区',markers:'探索性标记',annotate:'细胞身份审核',score_genes:'基因集评分',pseudobulk:'细胞群内差异表达',abundance:'差异丰度',enrichment:'功能富集',trajectory:'PAGA 与扩散拟时间',communication:'配受体共表达'};
 const standalone=['normalize','hvg','features','pca','integrate','doublets','graph','umap','leiden','markers','annotate','score_genes','pseudobulk','abundance','enrichment','trajectory','communication'];
 function moduleParents(name){
@@ -7,12 +7,12 @@ function moduleParents(name){
   return S.jobs.filter(j=>j.state==='succeeded'&&(Array.isArray(j.available_modules)?j.available_modules.includes(name):allowed.includes(j.action)));
 }
 const visual={job:'',plot:'',items:[],sequence:0,loading:false,error:'',pinned:false};
-function resetPageState(){resetDock();resetTree();archiveCache.clear();pickedHandoffs.clear();clearJobFilter();Object.assign(visual,{job:'',plot:'',items:[],sequence:visual.sequence+1,loading:false,error:'',pinned:false})}
+function resetPageState(){resetDock();resetTree();archiveCache.clear();pickedHandoffs.clear();clearJobFilter();resetReport();Object.assign(visual,{job:'',plot:'',items:[],sequence:visual.sequence+1,loading:false,error:'',pinned:false})}
 function readRoute(req){
   const action=req.get('tool')||({1:'quantify',2:'qc',3:'features',4:'graph'}[req.get('step')]);
   const flow=workflows().find(row=>row.id===req.get('flow'));
   S.view=Object.keys(pageNames).find(k=>pageNames[k]!=='/'&&pageNames[k]===location.pathname)||
-         (['files','plots','runs'].includes(req.get('view'))?req.get('view'):action&&(action==='joint'||toolsInCatalog().some(t=>t.action===action))?'work':flow?'flow':'catalog');
+         (['files','plots','report','runs'].includes(req.get('view'))?req.get('view'):action&&(action==='joint'||toolsInCatalog().some(t=>t.action===action))?'work':flow?'flow':'catalog');
   if(S.view==='work'){S.tool=action;S.step=action==='joint'?jointStage():inputStageFor(action)}
   if(S.view==='flow')S.flow=flow.id;
   if(S.view==='catalog'){

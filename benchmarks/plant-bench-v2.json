@@ -1,0 +1,76 @@
+{
+  "schema": "plant-fullflow-bench/2",
+  "protocol": "docs/Bench-v2扩展与冻结协议.md",
+  "defaults": {
+    "min_counts": 1,
+    "min_genes": 1,
+    "doublet_mode": "report",
+    "ambient_mode": "off",
+    "integration": "none",
+    "threads": 4,
+    "seed": 42,
+    "resolution": 0.5,
+    "marker_top_n": 50,
+    "planned_tasks": 7
+  },
+  "modality_case": {
+    "id": "farmer2021",
+    "role": "new_modality_regression",
+    "species": "Arabidopsis thaliana",
+    "organ": "root",
+    "modality": "snRNA",
+    "reference": "ath-tair10-62",
+    "matrix": "lab-notebook/016-单步工具全量验证/core-extension/farmer/snapshot/lab-notebook/016-单步工具全量验证/studies/inputs/farmer/matrix.h5ad",
+    "author_key": "lab-notebook/016-单步工具全量验证/core-extension/farmer/snapshot/lab-notebook/016-单步工具全量验证/studies/scoring-keys/farmer/key.tsv",
+    "expected_cells": 10548,
+    "expected_genes": 23241,
+    "author_cluster": "cluster",
+    "author_cell_type": "cell_type_simple",
+    "truth": "truth",
+    "historical": {
+      "evidence": "lab-notebook/016-单步工具全量验证/core-extension/farmer/outcome.json",
+      "cluster_ari": 0.42582553517344574,
+      "cell_type_ari": 0.32573505080125614,
+      "clusters": 17
+    }
+  },
+  "condition_case": {
+    "id": "tenorio2025",
+    "role": "new_organ_condition_regression",
+    "species": "Arabidopsis thaliana",
+    "organ": "leaf",
+    "modality": "scRNA",
+    "reference": "ath-tair10-62",
+    "matrix": "lab-notebook/016-单步工具全量验证/leaf-full/snapshot/lab-notebook/016-单步工具全量验证/studies/inputs/leaf/matrix.h5ad",
+    "author_key": "lab-notebook/016-单步工具全量验证/leaf-full/snapshot/lab-notebook/016-单步工具全量验证/studies/scoring-keys/leaf/key.tsv",
+    "marker_panel": "resources/markers/leaf-scrna-literature-v1.json",
+    "annotation_resource": "benchmarks/tenorio-leaf-annotation.tsv",
+    "gene_sets": "benchmarks/tenorio-leaf-panel.gmt",
+    "expected_cells": 50797,
+    "expected_genes": 26478,
+    "author_cluster": "cluster",
+    "author_cell_type": "cell_type_simple",
+    "truth": "truth",
+    "unknown_label": "unknown",
+    "expected_unknown_cells": 8526,
+    "reference_level": "Well-watered",
+    "test_level": "Drought",
+    "enrichment_group": "mesophyll",
+    "historical": {
+      "evidence": "lab-notebook/016-单步工具全量验证/leaf-full/result.json",
+      "cluster_ari": 0.21114782348024413,
+      "cell_type_ari": 0.1338261104831038,
+      "clusters": 15
+    }
+  },
+  "technical_quantification": {
+    "id": "eekhout-gse300264",
+    "evidence": "lab-notebook/016-单步工具全量验证/full-reads/score.json",
+    "historical_mex_check": "lab-notebook/016-单步工具全量验证/full-reads/historical-mex-check.json",
+    "sra_spots": 150304927,
+    "barcode_jaccard": 0.9986960490285566,
+    "identical_gene_counts_fraction": 0.9546285415850633,
+    "relative_l1": 1.0106345990050506e-05,
+    "rerun": false
+  }
+}

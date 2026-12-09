@@ -286,9 +286,10 @@ class Workspace:
                 except OSError as error:
                     success=False
                     msg=f"参考构建临时文件清理失败：{error}"
-            with self.lock:self.processes.pop(jid,None)
-        with self.connect() as db:
-            db.execute("UPDATE jobs SET state=?,message=?,ended=? WHERE id=? AND state='running'",("succeeded" if success else "failed",msg,timestamp(),jid))
+            with self.lock:
+                with self.connect() as db:
+                    db.execute("UPDATE jobs SET state=?,message=?,ended=? WHERE id=? AND state='running'",("succeeded" if success else "failed",msg,timestamp(),jid))
+                self.processes.pop(jid,None)
     def job(self,jid):
         with self.connect() as db:
             r=db.execute("SELECT jobs.*,projects.path AS project_path FROM jobs JOIN projects ON projects.id=jobs.project WHERE jobs.id=?",(jid,)).fetchone()

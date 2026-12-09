@@ -54,7 +54,7 @@ def prepare(case):
     else:
         libraries = split_captures(obj, split_dir, modality=case["modality"])
     for lib in libraries:
-        lib.update(species=case["species"], organ="root")
+        lib.update(species=case["species"], organ=case.get("organ", "root"))
         lib.setdefault("modality", case["modality"])
     return out, libraries
 

@@ -7,6 +7,6 @@
 - 完整流程交付要核对原始整数计数、捕获及生物样本字段、分区和实际参数。结果字段及下游核对见 [上游结果与下游交接](docs/上游结果与下游交接.md)。完整读段、全量计数和抽样开发的证据分开描述。
 - 011 与 012 的任务、运行和逐文件证据见 [本地实验档案](lab-notebook/011-012-实验档案.md)。大型实验本、同级缓存、验证产物与用户工作区保留在本机，不属于代码发布包。
 - 接续评测先读 [最新研究状态](docs/研究与工程交接.md)、012 的登记器和相关实际回执，再决定是否续跑。同一试验目录、任务和模型槽已有终态时，沿用原结果与失败记录。实验前登记见 [实验模板](lab-notebook/011-012-实验档案/新实验模板.md)。
-- 植物全流程 Bench 的冻结口径见 [Bench 设计与协议](docs/Bench设计与冻结协议.md) 和 `benchmarks/plant-bench-v1.json`。Shulse 只用于开发，Ke 只做留出复核，禁止根据 Ke 结果反向调参；运行入口为 `python -B -m benchmarks.run_plant_bench`，默认使用 8896 的独立服务。
+- 植物全流程 Bench 的冻结口径见 [Bench 设计与协议](docs/Bench设计与冻结协议.md) 和 `benchmarks/plant-bench-v1.json`。Shulse 只用于开发，Ke 只做留出复核，禁止根据 Ke 结果反向调参；运行入口为 `python -B -m benchmarks.run_plant_bench`，默认使用 8896 的独立服务。v2 的 Farmer snRNA、Tenorio 叶片处理和 Eekhout 定量技术回归见 [v2 冻结协议](docs/Bench-v2扩展与冻结协议.md)，运行 `python -B -m benchmarks.run_plant_bench_v2`，默认使用 8898；这些新增研究同样是曝光后的回归，不称新盲态。
 - 修改目录、参数或产物交互时，按 [017 界面验收](lab-notebook/017-界面与研究者委员会/评审结论.md) 核对实际请求、错误恢复、来源绑定及键盘操作。复测使用独立项目，并保留改前反例。
 - 项目 Windows Python 为 `.venv/Scripts/python.exe`。单位回归使用 `python -B -m unittest discover -s tests -p "test_*.py"`。个别完整读段或外部工具的验收另需参考、工具版本和运行资源。

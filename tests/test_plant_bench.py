@@ -48,13 +48,19 @@ class PlantBenchTests(TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             result = root/"markers.tsv"
-            pd.DataFrame({"group": ["A"]*2, "names": ["G1", "G2"], "logfoldchanges": [2., 1.]}).to_csv(result, sep="\t", index=False)
+            pd.DataFrame({"group": ["A"]*2, "names": ["G1", "G2"], "logfoldchanges": [2., 1.],
+                          "pct_nz_group": [0., .5], "pct_nz_reference": [0., .25]}).to_csv(result, sep="\t", index=False)
             key = pd.DataFrame({"truth": ["A"], "original": ["cell"]})
             panel = root/"panel.json"
             panel.write_text(json.dumps({"types": {"A": {"positive": ["G1", "G2", "G3"]}}}))
             score = marker_score(result, key, panel, "truth")
             self.assertEqual(score[0]["recovered"], 2)
             self.assertAlmostEqual(score[0]["recall"], 2/3)
+            from benchmarks.plant_bench import marker_diagnostics
+            diagnostics = marker_diagnostics(result, panel)
+            self.assertEqual([row["rank"] for row in diagnostics], [1, 2, None])
+            self.assertEqual([row["in_top_n"] for row in diagnostics], [True, True, False])
+            self.assertAlmostEqual(diagnostics[0]["pct_nz_group"], 0.0)
         summary = {"methods": {"root_cell": "root", "root_method": "condition_earliest",
                               "group_pseudotime": [{"group": "Xylem Pole Pericycle", "median": .1},
                                                    {"group": "Lateral Root Primordia", "median": .2}]}}
@@ -66,8 +72,9 @@ class PlantBenchTests(TestCase):
                            "permutations": 1000, "padj_0_05": 1}}
         self.assertEqual(communication_score(comm)["matched_pairs"], 1)
         from benchmarks.plant_bench import annotation_score, abundance_score, enrichment_score
-        annotation = annotation_score({"methods": {"cell_types": {"A":3, "B":2}, "unassigned_cells":1}})
+        annotation = annotation_score({"methods": {"cell_types": {"A":3, "B":2, "Unassigned":1}, "unassigned_cells":1}})
         self.assertEqual((annotation["assigned_cells"], annotation["input_cells"]), (5, 6))
+        self.assertEqual((annotation["groups"], annotation["mapped_groups"]), (3, 2))
         abundance = abundance_score({"methods": {"groups":2, "samples":6, "engine":"OLS",
                                                 "reference_level":"00 hours", "test_level":"20 hours"}})
         self.assertEqual(abundance["samples"], 6)

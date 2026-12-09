@@ -95,6 +95,26 @@ def marker_score(result_path, key, panel_path, truth, top_n=50):
     return rows
 
 
+def marker_diagnostics(result_path, panel_path, top_n=50):
+    """Report full-rank evidence behind a thresholded marker recall score."""
+    panel = json.loads(Path(panel_path).read_text(encoding="utf-8"))
+    markers = pd.read_csv(result_path, sep="\t")
+    rows = []
+    for group in sorted(markers.group.unique()):
+        ranked = markers[markers.group == group].sort_values("logfoldchanges", ascending=False).reset_index(drop=True)
+        for cell_type, definition in panel["types"].items():
+            for gene in definition.get("positive", []):
+                hits = ranked.index[ranked.names.astype(str) == gene].tolist()
+                row = {"group":group, "cell_type":cell_type, "gene":gene, "present":bool(hits),
+                       "rank":hits[0]+1 if hits else None, "in_top_n":bool(hits and hits[0] < top_n)}
+                if hits:
+                    hit = ranked.iloc[hits[0]]
+                    row.update(logfoldchanges=float(hit.logfoldchanges), pct_nz_group=float(hit.pct_nz_group),
+                               pct_nz_reference=float(hit.pct_nz_reference))
+                rows.append(row)
+    return rows
+
+
 def trajectory_score(summary, root_group, later_group):
     methods = summary["methods"] if "methods" in summary else summary
     rows = {row["group"]: row for row in methods["group_pseudotime"]}
@@ -126,9 +146,10 @@ def communication_score(summary):
 
 def annotation_score(summary):
     methods = summary["methods"] if "methods" in summary else summary
-    assigned = sum(methods["cell_types"].values())
-    return {"groups":len(methods["cell_types"]), "assigned_cells":assigned,
-            "unassigned_cells":methods["unassigned_cells"], "input_cells":assigned+methods["unassigned_cells"],
+    assigned = sum(cells for label, cells in methods["cell_types"].items() if label != "Unassigned")
+    unassigned = methods["unassigned_cells"]
+    return {"groups":len(methods["cell_types"]), "mapped_groups":len(methods["cell_types"])-("Unassigned" in methods["cell_types"]),
+            "assigned_cells":assigned, "unassigned_cells":unassigned, "input_cells":assigned+unassigned,
             "cell_types":methods["cell_types"]}
 
 

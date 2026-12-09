@@ -1,0 +1,14 @@
+group	cell_type	evidence
+Epidermis	Epidermis	GSE158761 author celltype
+Columella/ Root Cap	Columella/ Root Cap	GSE158761 author celltype
+Cortex	Cortex	GSE158761 author celltype
+Endodermis	Endodermis	GSE158761 author celltype
+Lateral Root Endodermis	Lateral Root Endodermis	GSE158761 author celltype
+Stele	Stele	Phloem, xylem, pericycle and ambiguous stele labels
+Phloem Pole Pericycle	Stele	GSE158761 author celltype
+Ambiguous Stele Cells	Stele	GSE158761 author celltype
+Xylem Pole Pericycle	Stele	GSE158761 author celltype
+Mature Pericycle	Stele	GSE158761 author celltype
+Xylem	Stele	GSE158761 author celltype
+Phloem	Stele	GSE158761 author celltype
+Lateral Root Primordia	Stele	GSE158761 author celltype

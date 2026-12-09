@@ -1,0 +1,54 @@
+{
+  "schema": "plant-fullflow-bench/1",
+  "protocol": "docs/Bench设计与冻结协议.md",
+  "development": {
+    "id": "shulse2019",
+    "species": "Arabidopsis thaliana",
+    "modality": "scRNA",
+    "matrix": "lab-notebook/016-单步工具全量验证/studies/inputs/shulse/matrix.h5ad",
+    "author_key": "lab-notebook/016-单步工具全量验证/studies/scoring-keys/shulse/key.tsv",
+    "marker_panel": "resources/markers/arabidopsis-root.json",
+    "expected_cells": 12198,
+    "expected_genes": 25324,
+    "author_cluster": "cluster",
+    "author_cell_type": "cell_type_simple",
+    "truth": "truth"
+  },
+  "holdout": {
+    "id": "ke2025",
+    "species": "Triticum aestivum",
+    "modality": "scRNA",
+    "matrix": "lab-notebook/016-单步工具全量验证/core-extension/ke-r2/snapshot/lab-notebook/016-单步工具全量验证/studies/inputs/ke/matrix.h5ad",
+    "author_key": "lab-notebook/016-单步工具全量验证/core-extension/ke-r2/snapshot/lab-notebook/016-单步工具全量验证/studies/scoring-keys/ke/key.tsv",
+    "expected_cells": 7388,
+    "expected_genes": 78115,
+    "author_cluster": "cluster",
+    "author_cell_type": "cell_type_simple",
+    "truth": "truth"
+  },
+  "mechanism": {
+    "id": "gse158761",
+    "species": "Arabidopsis thaliana",
+    "modality": "scRNA",
+    "matrix": "validation/fullflow-20261208/input/GSE158761.h5ad",
+    "expected_cells": 6658,
+    "expected_genes": 18868,
+    "reference_level": "00 hours",
+    "test_level": "20 hours",
+    "root_group": "Xylem Pole Pericycle",
+    "later_group": "Lateral Root Primordia",
+    "time_key": "condition",
+    "annotation_resource": "benchmarks/gse158761-annotation.tsv",
+    "gene_sets": "validation/fullflow-20261208/input/lateral_root.gmt",
+    "enrichment_group": "Lateral Root Primordia",
+    "lr_resource": "validation/fullflow-20261208/input/plantphone-candidates.tsv"
+  },
+  "candidate": {
+    "baseline_resolution": 0.5,
+    "candidate_resolution": 0.75,
+    "seed": 42,
+    "marker_top_n": 50,
+    "permutations": 1000,
+    "acceptance": "开发集 ARI 改善且留出集 ARI 不退化，其他输入和失败分母不变"
+  }
+}

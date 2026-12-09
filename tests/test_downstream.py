@@ -60,10 +60,15 @@ class DownstreamTests(TestCase):
         self.assertEqual(set(table.group), {"A", "B", "C"})
         self.assertIn("G0", set(table.loc[table.group == "A", "names"]))
         mapping = self.root/"mapping.tsv"
-        mapping.write_text("cell_type\tcell_type\tevidence\nA\tProgenitor\tG0\nB\tPhloem\tG1\nC\tXylem\tG2\n", encoding="utf-8")
+        mapping.write_text("group\tcell_type\tevidence\nA\tProgenitor\tG0\nB\tPhloem\tG1\nC\tXylem\tG2\n", encoding="utf-8")
         out, methods, outputs, warnings = self.run_module("annotate", annotation_map=str(mapping))
         self.assertEqual(self.obj.obs.cell_type.nunique(), 3)
         self.assertTrue((out/"annotation_review.tsv").is_file())
+        duplicate = self.root/"duplicate.tsv"
+        duplicate.write_text("cell_type\tcell_type\tevidence\nA\tProgenitor\tG0\n", encoding="utf-8")
+        from backend.downstream import _read_mapping
+        with self.assertRaisesRegex(ValueError, "重复列名"):
+            _read_mapping(duplicate, "cell_type")
         out, methods, outputs, warnings = self.run_module("score_genes", gene_sets=str(self.gmt), min_set_size=2)
         self.assertIn("score_identity", self.obj.obs)
         self.assertTrue((out/"gene_score_report.tsv").is_file())

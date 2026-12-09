@@ -146,8 +146,12 @@ def _markers(obj, cfg, slots, out):
 
 
 def _read_mapping(path, groupby):
+    with Path(path).open(encoding="utf-8-sig") as stream:
+        header = stream.readline().rstrip("\r\n").split("\t")
+    if len(header) != len(set(header)):
+        raise ValueError("注释映射包含重复列名；来源列请命名为 group，目标列请命名为 cell_type")
     frame = pd.read_csv(path, sep=None, engine="python", dtype=str).fillna("")
-    source = groupby if groupby in frame else "group" if "group" in frame else groupby
+    source = "group" if "group" in frame else groupby
     if source not in frame or "cell_type" not in frame:
         raise ValueError(f"注释映射需要列 {groupby}（或 group）和 cell_type")
     frame["source_group"] = frame[source].str.strip()

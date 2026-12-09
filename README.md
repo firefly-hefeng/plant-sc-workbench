@@ -104,7 +104,7 @@ Windows 安装使用 AnnData 0.12.9 与 SciPy 1.17.1。安装后的检查实际�
 
 十项核心文献均已用冻结默认工具完成矩阵实测，共十二个队列。每个队列使用登记范围内的全部条码，包括完整发表的 50,797 个叶细胞、五个捕获的 10,548 个根核，以及单独登记的器官、模态或单捕获。八个队列可与作者原分区逐条码配对，ARI 为 **0.211–0.635**。其余四个队列分别记录缺失的作者键、可用的重分析或参考转移标签。玉米三库虽能配对全部 4,324 个条码，整数输入与作者整合对象的 UMI 总量在其中 3,987 个细胞上有差异。逐研究的范围和来源差异见证据表。另在 Eekhout 一个完整 10x 捕获上处理 **150,304,927 对读段**，与作者过滤矩阵的条码 Jaccard 为 **0.998696**。[全量实验、执行文件与模型基准](lab-notebook/016-单步工具与全量评测.md) · [核心十项文献的逐项结果](lab-notebook/016-单步工具全量验证/core-extension/核心十题就绪表.md)
 
-持续科学评测使用冻结的 [植物全流程 Bench 协议](docs/Bench设计与冻结协议.md) 和 `benchmarks/plant-bench-v1.json`：Shulse 2019 为开发集，Ke 2025 只做独立留出复核，GSE158761 检查真实重复、轨迹和通讯接口。`python -B -m benchmarks.run_plant_bench` 在独立工作区执行并记录作者键共同分母、混淆、输入指纹、实际任务及失败数；留出结果不得反向用于调参。[Bench v2](docs/Bench-v2扩展与冻结协议.md) 进一步覆盖 Farmer snRNA、Tenorio 叶片双重复处理与 Eekhout 完整读段技术回归，入口为 `python -B -m benchmarks.run_plant_bench_v2`；新增研究按实际回归报告，不冒充新盲态。
+持续科学评测使用冻结的 [植物全流程 Bench 协议](docs/Bench设计与冻结协议.md) 和 `benchmarks/plant-bench-v1.json`：Shulse 2019 为开发集，Ke 2025 只做独立留出复核，GSE158761 检查真实重复、轨迹和通讯接口。`python -B -m benchmarks.run_plant_bench` 在独立工作区执行并记录作者键共同分母、混淆、输入指纹、实际任务及失败数；留出结果不得反向用于调参。[Bench v2](docs/Bench-v2扩展与冻结协议.md) 进一步覆盖 Farmer snRNA、Tenorio 叶片双重复处理与 Eekhout 完整读段技术回归，入口为 `python -B -m benchmarks.run_plant_bench_v2`；新增研究按实际回归报告，不冒充新盲态。[plant-bench v3](docs/Bench-v3跨物种与报告协议.md) 继续覆盖水稻完整下游和玉米 UMI 口径压力对照，入口为 `python -B -m benchmarks.run_plant_bench_v3`，并将跨物种结果直接纳入科研报告。
 
 ## 仓库导览
 

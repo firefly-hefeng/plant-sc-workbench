@@ -41,10 +41,11 @@ def run_structure(key_name, case, defaults):
     comparison = {"historical_cluster_ari":historical["cluster_ari"],
                   "current_cluster_ari":score["cluster"]["ari"],
                   "cluster_ari_delta":score["cluster"]["ari"]-historical["cluster_ari"],
-                  "historical_cell_type_ari":historical["cell_type_ari"],
-                  "current_cell_type_ari":score["cell_type_simple"]["ari"],
-                  "cell_type_ari_delta":score["cell_type_simple"]["ari"]-historical["cell_type_ari"],
                   "historical_clusters":historical["clusters"], "current_clusters":score["cluster"]["clusters"]}
+    if historical.get("cell_type_ari") is not None:
+        comparison.update(historical_cell_type_ari=historical["cell_type_ari"],
+                          current_cell_type_ari=score["cell_type_simple"]["ari"],
+                          cell_type_ari_delta=score["cell_type_simple"]["ari"]-historical["cell_type_ari"])
     return {"case":key_name, "project":project, "analysis":analysis, "score":score, "errors":errors,
             "historical_comparison":comparison,
             "input_audit":object_audit(source_obj, case["expected_cells"], case["expected_genes"])}

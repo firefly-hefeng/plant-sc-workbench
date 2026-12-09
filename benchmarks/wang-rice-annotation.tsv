@@ -1,0 +1,9 @@
+group	cell_type	evidence
+cortex	cortex	Wang author cluster label; researcher mapping only
+endodermis	endodermis	Wang author cluster label; researcher mapping only
+epidermis	epidermis	Wang author cluster label; researcher mapping only
+exodermis	exodermis	Wang author cluster label; researcher mapping only
+meristem	meristem	Wang author cluster label; researcher mapping only
+root_cap	root_cap	Wang author cluster label; researcher mapping only
+sclerenchyma	sclerenchyma	Wang author cluster label; researcher mapping only
+stele	stele	Wang author cluster label; researcher mapping only

@@ -1,0 +1,60 @@
+{
+  "schema": "plant-fullflow-bench/3",
+  "protocol": "docs/Bench-v3跨物种与报告协议.md",
+  "defaults": {
+    "min_counts": 1,
+    "min_genes": 1,
+    "doublet_mode": "report",
+    "ambient_mode": "off",
+    "integration": "none",
+    "threads": 4,
+    "seed": 42,
+    "resolution": 0.5,
+    "marker_top_n": 50,
+    "planned_tasks": 7
+  },
+  "rice_case": {
+    "id": "wang2025-rice",
+    "species": "Oryza sativa",
+    "organ": "root",
+    "modality": "snRNA",
+    "reference": "osa-irgsp1-62",
+    "matrix": "lab-notebook/016-单步工具全量验证/core-extension/wang/snapshot/lab-notebook/016-单步工具全量验证/studies/inputs/wang/matrix.h5ad",
+    "author_key": "lab-notebook/016-单步工具全量验证/core-extension/wang/snapshot/lab-notebook/016-单步工具全量验证/studies/scoring-keys/wang/key.tsv",
+    "annotation_resource": "benchmarks/wang-rice-annotation.tsv",
+    "expected_cells": 36160,
+    "expected_genes": 30206,
+    "author_cluster": "cluster",
+    "author_cell_type": "cell_type_simple",
+    "truth": "truth",
+    "reference_level": "WT",
+    "test_level": "LTP",
+    "historical": {
+      "evidence": "lab-notebook/016-单步工具全量验证/core-extension/wang/outcome.json",
+      "cluster_ari": 0.4737355754,
+      "cell_type_ari": 0.3802513764,
+      "clusters": 17
+    }
+  },
+  "maize_case": {
+    "id": "ortiz2021-maize",
+    "species": "Zea mays",
+    "organ": "root",
+    "modality": "scRNA",
+    "reference": "zma-b73v4-48",
+    "matrix": "lab-notebook/016-单步工具全量验证/core-extension/remaining/snapshot/lab-notebook/016-单步工具全量验证/studies/inputs/ortiz/matrix.h5ad",
+    "author_key": "lab-notebook/016-单步工具全量验证/core-extension/remaining/snapshot/lab-notebook/016-单步工具全量验证/studies/scoring-keys/ortiz/key.tsv",
+    "expected_cells": 4324,
+    "expected_genes": 27533,
+    "author_cluster": "cluster",
+    "author_cell_type": "truth",
+    "truth": "truth",
+    "umi_mismatch_cells": 3987,
+    "umi_evidence": "lab-notebook/016-单步工具全量验证/core-extension/remaining/cases/ortiz/UMI-source-vs-metadata.json",
+    "historical": {
+      "evidence": "lab-notebook/016-单步工具全量验证/core-extension/remaining/cases/ortiz/outcome.json",
+      "cluster_ari": 0.2937306105,
+      "clusters": 17
+    }
+  }
+}

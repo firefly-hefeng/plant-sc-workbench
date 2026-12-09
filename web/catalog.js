@@ -17,7 +17,15 @@ const toolDescriptions = {
   integrate: {input:'已有 PCA、批次与实验条件', output:'Harmony 坐标与批次诊断', data:['pca'], terms:'整合 批效应 batch correction'},
   graph: {input:'选定的 PCA 表示', output:'邻居图、距离与权重', data:['pca'], terms:'建图 邻居图 近邻 KNN neighbors'},
   umap: {input:'Scanpy 邻居图、距离与建图元数据', output:'二维 UMAP 坐标', data:['graph'], terms:'近邻图 降维 可视化 嵌入'},
-  leiden: {input:'邻居图的连通权重', output:'含逐条码分群的 H5AD 与分辨率比较', data:['graph'], terms:'近邻图 分群 聚类 簇 clustering Leiden'}
+  leiden: {input:'邻居图的连通权重', output:'含逐条码分群的 H5AD 与分辨率比较', data:['graph'], terms:'近邻图 分群 聚类 簇 clustering Leiden'},
+  markers: {input:'对数表达与分组', output:'探索性标记表、效应量和 dotplot', data:['expression'], terms:'标记 marker Wilcoxon 基因 排名 细胞类型'},
+  annotate: {input:'分组与审核后的 TSV 映射', output:'cell_type 与注释证据', data:['expression'], terms:'注释 细胞类型 annotation label cell type'},
+  score_genes: {input:'对数表达与 GMT 基因集', output:'逐细胞基因集分数', data:['expression'], terms:'模块评分 基因集 signature score genes'},
+  pseudobulk: {input:'原始整数、独立样本、细胞群与处理', output:'pseudobulk 差异表达', data:['counts'], terms:'DESeq2 pseudobulk 差异表达 生物重复 condition'},
+  abundance: {input:'样本×细胞群计数与处理', output:'差异丰度与比例效应量', data:['counts'], terms:'组成 比例 差异丰度 abundance propeller'},
+  enrichment: {input:'标记或 pseudobulk 结果与 GMT', output:'过表达富集与背景审计', data:['expression'], terms:'富集 通路 GO ORA enrichment pathway GMT'},
+  trajectory: {input:'既有图、分组与根群或根细胞', output:'PAGA 连接与扩散拟时间', data:['graph'], terms:'轨迹 拟时间 DPT PAGA diffusion trajectory'},
+  communication: {input:'对数表达、细胞群与植物配受体 TSV', output:'候选互作与置换检验', data:['expression'], terms:'细胞通讯 配体 受体 communication ligand receptor PlantPhoneDB'}
 };
 const catalogInputs = {reads:'成对 FASTQ', reference:'FASTA 与 GTF', droplets:'未过滤液滴',
   counts:'整数计数', expression:'归一化表达', pca:'PCA 表示', graph:'邻居图'};

@@ -80,7 +80,12 @@ def input_identities(spec):
         paths.update(_index_files(params))
     paths.update(_parent_files(spec))
     paths.update(Path(spec[key]) for key in ("source_h5ad", "custom_reference") if spec.get(key))
-    paths.update(Path(params[key]) for key in ("fasta", "gtf", "clusters_tsv") if params.get(key))
+    paths.update(Path(params[key]) for key in ("fasta", "gtf", "clusters_tsv", "annotation_map", "gene_sets", "lr_pairs") if params.get(key))
+    if spec["action"] == "enrichment":
+        source = Path(spec["source_h5ad"]).parent
+        result = source/("markers.tsv" if params.get("enrichment_source", "markers") == "markers" else "differential_expression.tsv")
+        if result.is_file():
+            paths.add(result)
     return [file_id(path) for path in sorted({path.resolve() for path in paths})]
 
 

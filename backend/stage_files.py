@@ -4,12 +4,16 @@ from .project_views import job_base
 from .storage import read_json
 
 MODULES={1:{"reads","reference","quantify"},2:{"qc","merge","ambient","call","doublets"},
-         3:{"features","normalize","hvg","pca","integrate"},4:{"graph","leiden","umap"},5:{"export"}}
+         3:{"features","normalize","hvg","pca","integrate"},4:{"graph","leiden","umap"},5:{"export"},
+         6:{"markers","annotate","score_genes"},7:{"pseudobulk","abundance","enrichment"},8:{"trajectory","communication"}}
 PREFERRED={1:("multiqc_report.html","web_summary.html","quantification.json"),
            2:("qc.png","qc_cells.tsv","qc_libraries.tsv","qc.h5ad"),
            3:("pca.png","pca_variance.tsv","component.h5ad","analysis.h5ad"),
            4:("embedding.png","cluster_comparison.png","cluster_comparison.tsv","cluster_samples.tsv","cells.tsv","component.h5ad","analysis.h5ad"),
-           5:("analysis.h5ad","component.h5ad","qc.h5ad","report.html","task-io.json","parameters.json","receipt.json")}
+           5:("analysis.h5ad","component.h5ad","qc.h5ad","report.html","task-io.json","parameters.json","receipt.json"),
+           6:("markers.png","markers.tsv","marker_shortlist.tsv","annotation_review.tsv","cells.tsv","component.h5ad"),
+           7:("differential_expression.tsv","pseudobulk_counts.tsv","pseudobulk_samples.tsv","differential_abundance.tsv","enrichment.tsv","component.h5ad"),
+           8:("trajectory.png","trajectory.tsv","paga.tsv","communication.tsv","component.h5ad")}
 
 
 def list_files(store,project,job,step):

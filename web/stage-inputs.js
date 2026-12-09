@@ -5,13 +5,13 @@ const inputHelp={
   libraries:'成对 FASTQ、计数矩阵或 TSV/CSV 样本表（id、path 两列必填）',
   object:'带有所选模块必需字段的 H5AD'
 };
-const fileFormats={reads:'.gz',counts:'.h5ad,.h5,.mtx,.gz,.tsv,.csv,.json',libraries:'.h5ad,.h5,.mtx,.gz,.tsv,.csv,.json',object:'.h5ad',fasta:'.fa,.fna,.fas,.fasta,.fa.gz,.fna.gz,.fas.gz,.fasta.gz',gtf:'.gtf,.gtf.gz',custom_reference:'.json,.tsv',gene_id_map:'.json',whitelist:'.txt,.tsv,.gz',clusters_tsv:'.tsv'};
+const fileFormats={reads:'.gz',counts:'.h5ad,.h5,.mtx,.gz,.tsv,.csv,.json',libraries:'.h5ad,.h5,.mtx,.gz,.tsv,.csv,.json',object:'.h5ad',fasta:'.fa,.fna,.fas,.fasta,.fa.gz,.fna.gz,.fas.gz,.fasta.gz',gtf:'.gtf,.gtf.gz',custom_reference:'.json,.tsv',gene_id_map:'.json',whitelist:'.txt,.tsv,.gz',clusters_tsv:'.tsv',annotation_map:'.tsv,.csv',gene_sets:'.gmt',lr_pairs:'.tsv,.csv'};
 let inputSaves=Promise.resolve();
 const projectInputStates=new WeakMap();
 fileFormats.comparison_gtf=fileFormats.gtf;
-const savedAuxFields=['fasta','gtf','whitelist','gene_id_map','clusters_tsv','star_index','reference_dir','quantifier','genome_candidate','preserve_gene_ids','annotation_id','comparison_gtf','graph_representation','graph_n_pcs'];
+const savedAuxFields=['fasta','gtf','whitelist','gene_id_map','clusters_tsv','star_index','reference_dir','quantifier','genome_candidate','preserve_gene_ids','annotation_id','comparison_gtf','graph_representation','graph_n_pcs','annotation_map','gene_sets','lr_pairs'];
 const indexDirectoryRoles=['star_index'];
-const auxiliarySourceRoles=['fasta','gtf','comparison_gtf','whitelist','gene_id_map',...indexDirectoryRoles];
+const auxiliarySourceRoles=['fasta','gtf','comparison_gtf','whitelist','gene_id_map','annotation_map','gene_sets','lr_pairs',...indexDirectoryRoles];
 const librarySearches=new Map(),sourceMessages=new Map();
 const pendingSources=new Map();
 let sourceViewRevision=0;
@@ -381,7 +381,7 @@ function methodPanel(){
   const unavailable=src.parent&&!parent&&(src.mode==='parent'||!src.file)?
     '<p class="hint">原来源任务已不可用，请重新选择输入。</p>':'';
   const mode='<label class="field">输入来源<select id="stageMode">'+inputModes(parents,src.mode)+'</select></label>';
-  const rule={normalize:'非负整数计数，或明确指定的校正层',hvg:'与方法匹配的对数表达或 layers/counts 整数计数',integrate:'obsm/X_pca 以及 obs 中完整的 batch 与 condition 设计',doublets:'未归一化整数计数及每个条码的 obs/capture',features:'已清洗的整数计数，来自 layers/counts 或 X',pca:'对数表达 X 和 var/highly_variable',graph:'主成分 obsm/X_pca 或 X_pca_harmony',umap:'Scanpy 近邻图及距离、neighbors 元数据',leiden:'细胞之间的连通权重矩阵 obsp/connectivities'}[module];
+  const rule={normalize:'非负整数计数，或明确指定的校正层',hvg:'与方法匹配的对数表达或 layers/counts 整数计数',integrate:'obsm/X_pca 以及 obs 中完整的 batch 与 condition 设计',doublets:'未归一化整数计数及每个条码的 obs/capture',features:'已清洗的整数计数，来自 layers/counts 或 X',pca:'对数表达 X 和 var/highly_variable',graph:'主成分 obsm/X_pca 或 X_pca_harmony',umap:'Scanpy 近邻图及距离、neighbors 元数据',leiden:'细胞之间的连通权重矩阵 obsp/connectivities',markers:'对数表达与至少两个细胞分组',annotate:'分组与研究者审核后的 TSV 映射',score_genes:'对数表达与匹配 ID 的 GMT',pseudobulk:'原始整数、独立样本、细胞群与处理；每组至少两个重复',abundance:'样本×细胞群计数与处理，拒绝把细胞当重复',enrichment:'本项目的标记或 pseudobulk 结果与匹配 ID 的 GMT',trajectory:'既有图、细胞分组及正交证据支持的根群或根细胞',communication:'对数表达、至少两个细胞群与植物配受体 TSV'}[module];
   const picker=src.mode==='file'?sourceButtons('object')+sourcePathForm('object')+(src.file?'<div class="stage-bound"><strong>'+e(lastName(src.file))+'</strong><small>'+e(src.file)+'</small></div>':''):
     '<label class="field">来源任务<select id="componentParent">'+parentChoices(parents,parent)+'</select></label>';
   return card('绑定输入对象','layers','<div class="fields">'+mode+'</div><p class="stage-help">'+e(rule)+'</p>'+unavailable+picker+

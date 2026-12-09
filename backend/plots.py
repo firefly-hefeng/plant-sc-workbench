@@ -6,7 +6,7 @@ def embedding_table(path,limit=4000):
     rows=[];n=0;rng=random.Random(42);counts={}
     with path.open(encoding="utf-8",newline="") as f:
         data=csv.DictReader(f,delimiter="\t");headers=data.fieldnames or []
-        groups=[k for k in headers if k in ("leiden","sample","capture","batch","condition") or k.startswith("leiden_")]
+        groups=[k for k in headers if k in ("leiden","cell_type","sample","capture","batch","condition") or k.startswith("leiden_")]
         cols=["cell_id","UMAP1","UMAP2",*groups]
         if not set(cols)<=set(headers):raise ValueError("当前结果缺少完整的工作台嵌入坐标。")
         counts={k:Counter() for k in groups}

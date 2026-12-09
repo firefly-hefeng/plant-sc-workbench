@@ -130,7 +130,7 @@ def run(base):
             run_analysis(spec,out,progress=progress)
     event("export","started")
     env={"python":sys.version,"platform":platform.platform(),"threads":{k:os.getenv(k) for k in ("OMP_NUM_THREADS","NUMBA_NUM_THREADS","OPENBLAS_NUM_THREADS")}}
-    for pkg in ("scanpy","numpy","h5py","pandas","scipy","anndata","matplotlib","igraph","leidenalg","harmonypy","umap-learn","scikit-learn","pynndescent","scikit-misc"):
+    for pkg in ("scanpy","numpy","h5py","pandas","scipy","anndata","matplotlib","igraph","leidenalg","harmonypy","umap-learn","scikit-learn","pynndescent","scikit-misc","pydeseq2","statsmodels"):
         try:env[pkg]=version(pkg)
         except PackageNotFoundError:pass
     write_json(out/"execution-environment.json",env)

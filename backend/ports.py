@@ -24,10 +24,30 @@ TYPES = {
     "libraries": ("capture[]", "各物理捕获的输入"), "parent": ("job", "父任务"),
     "neighbors": ("metadata", "建图参数与图键"),
     "log_transform": ("metadata", "归一化表达的 log1p 元数据"),
-    "capture": ("obs/capture", "物理捕获编号"),
+    "capture": ("obs/capture", "物理捕获编号"), "sample": ("obs/sample", "独立生物样本"),
     "batch": ("obs/batch", "实验批次"), "condition": ("obs/condition", "处理条件"),
     "doublet_scores": ("TSV", "按捕获评分、判定及未评估原因"),
     "cell_table": ("TSV", "逐细胞标识、分区或嵌入坐标"),
+    "cell_labels": ("obs/cell_type", "研究者审核的细胞身份"),
+    "annotation_map": ("TSV", "分组到细胞身份的审核映射"),
+    "gene_sets": ("GMT", "匹配表达 ID 的基因集"),
+    "marker_table": ("TSV", "完整探索性标记排名"),
+    "marker_shortlist": ("TSV", "按效应量与检出比例筛选的标记"),
+    "marker_figure": ("PNG/SVG", "分组标记 dotplot"),
+    "annotation_table": ("TSV", "逐群注释与证据"),
+    "gene_score_table": ("TSV", "基因集评分及匹配报告"),
+    "differential_expression": ("TSV", "细胞群内 pseudobulk 差异表达"),
+    "pseudobulk_counts": ("TSV", "样本×细胞群整数计数"),
+    "pseudobulk_samples": ("TSV", "pseudobulk 样本与重复"),
+    "differential_abundance": ("TSV", "样本级差异丰度"),
+    "abundance_samples": ("TSV", "样本×细胞群计数与比例"),
+    "enrichment_table": ("TSV", "过表达富集结果"),
+    "enrichment_audit": ("TSV", "查询、背景及未匹配审计"),
+    "trajectory_table": ("TSV", "逐细胞扩散拟时间"),
+    "trajectory_figure": ("PNG/SVG", "扩散拟时间嵌入图"),
+    "paga_table": ("TSV", "PAGA 群间连接"),
+    "lr_pairs": ("TSV", "植物配体受体资源"),
+    "communication_table": ("TSV", "配受体共表达与置换结果"),
 }
 # A trailing question mark denotes a conditional port.
 INTERFACES = {
@@ -47,6 +67,14 @@ INTERFACES = {
     "graph": ("representation", "graph distances neighbors"),
     "umap": ("graph distances neighbors", "embedding cell_table"),
     "leiden": ("graph", "labels comparison cell_table"),
+    "markers": ("expression labels", "marker_table marker_shortlist marker_figure?"),
+    "annotate": ("expression labels annotation_map", "cell_labels annotation_table cell_table"),
+    "score_genes": ("expression gene_sets", "gene_score_table cell_table"),
+    "pseudobulk": ("counts sample condition cell_labels", "differential_expression pseudobulk_counts pseudobulk_samples"),
+    "abundance": ("sample condition cell_labels", "differential_abundance abundance_samples"),
+    "enrichment": ("marker_table? differential_expression? gene_sets", "enrichment_table enrichment_audit"),
+    "trajectory": ("graph distances neighbors labels", "trajectory_table trajectory_figure? paga_table"),
+    "communication": ("expression labels lr_pairs", "communication_table"),
     "export": ("products parameters", "products environment"),
 }
 TASKS = {
@@ -62,7 +90,8 @@ TASKS = {
     "qc": ("libraries reference? parameters", "metrics products"),
     "merge": ("libraries parameters", "merged aligned_corrected? audit component_object products"),
 }
-SINGLE_MODULES = ("normalize", "hvg", "integrate", "doublets", "features", "pca", "graph", "umap", "leiden")
+SINGLE_MODULES = ("normalize", "hvg", "integrate", "doublets", "features", "pca", "graph", "umap", "leiden",
+                  "markers", "annotate", "score_genes", "pseudobulk", "abundance", "enrichment", "trajectory", "communication")
 for name in SINGLE_MODULES:
     TASKS[name] = ("parent? source parameters", "component_object products")
 
@@ -78,6 +107,9 @@ WORKFLOWS = [
     {"id": "matrix", "title": "矩阵对齐与合并", "actions": ["merge"]},
     {"id": "structure", "title": "降维与聚类",
      "actions": ["normalize", "hvg", "pca", "integrate", "graph", "umap", "leiden"]},
+    {"id": "identity", "title": "细胞身份与标记", "actions": ["markers", "annotate", "score_genes"]},
+    {"id": "comparison", "title": "样本比较与功能富集", "actions": ["pseudobulk", "abundance", "enrichment"]},
+    {"id": "dynamics", "title": "轨迹与细胞通讯", "actions": ["trajectory", "communication"]},
 ]
 
 PLANT="https://academic.oup.com/plcell/article/36/4/812/7564676"
@@ -99,6 +131,14 @@ PRACTICE={
     "graph": ("记录实际 PC 表示、邻居数和随机种子，检查图连通性。",SCANPY),
     "umap": ("UMAP 用于观察结构；分区和稳定性比较基于高维近邻图。",SCANPY),
     "leiden": ("同图比较多个分辨率、不同种子及样本构成，另行审核生物学可解释性。",SCANPY),
+    "markers": ("Wilcoxon 排名只作探索。按效应量与检出比例筛选，不能把同数据分组的 p 值当作独立证据。",SCANPY),
+    "annotate": ("由研究者审核映射与正交标记；未映射群保留 Unassigned，不静默丢弃。",PLANT),
+    "score_genes": ("使用对照基因集校正并报告匹配分母，分数阈值只在当前数据内解释。","https://doi.org/10.1126/science.aad6460"),
+    "pseudobulk": ("按真实独立样本合计原始整数，在细胞群内用 PyDESeq2 比较处理；拒绝把细胞当重复。","https://doi.org/10.1038/s41467-021-25960-2"),
+    "abundance": ("以独立样本为重复分析组成变化，报告比例效应量并审查组成约束与重复数。","https://doi.org/10.1093/bioinformatics/btac582"),
+    "enrichment": ("使用实际检测背景与匹配 ID 的 GMT 做超几何 ORA，报告命中和未匹配。","https://doi.org/10.1073/pnas.0506580102"),
+    "trajectory": ("先审阅 PAGA 连续结构，再用有正交证据的根运行 DPT；拟时间不是实际时间。","https://doi.org/10.1038/nmeth.3971"),
+    "communication": ("植物配受体共表达与标签置换只产生候选，须用蛋白、空间或扰动证据验证。","https://doi.org/10.1111/pbi.13893"),
     "export": ("回读 H5AD、保留逐细胞追踪信息、参数和软件版本。",PLANT),
 }
 

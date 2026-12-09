@@ -35,6 +35,14 @@ BLOCKS=[
     Block("graph","近邻图","Scanpy neighbors","选定的主成分表示","稀疏近邻图",("n_neighbors","seed","graph_representation","graph_n_pcs")),
     Block("umap","二维嵌入","Scanpy UMAP","近邻图","UMAP 坐标",("min_dist","seed")),
     Block("leiden","分区与稳定性比较","igraph Leiden / scikit-learn","近邻图","分区、成员重叠、ARI",("resolutions","selected_resolution","seed")),
+    Block("markers","探索性标记排名","Scanpy Wilcoxon","对数表达与分组","完整标记表、短名单和 dotplot",("groupby","marker_logfc","marker_min_pct","marker_max_reference_pct","marker_top_n")),
+    Block("annotate","研究者审核细胞身份","AnnData","分组及审核后的 TSV 映射","cell_type、映射证据与逐细胞表",("groupby","annotation_map")),
+    Block("score_genes","逐细胞基因集评分","Scanpy score_genes","对数表达与 GMT","逐细胞分数及基因匹配报告",("gene_sets","min_set_size","seed")),
+    Block("pseudobulk","细胞群内样本级差异表达","PyDESeq2","原始整数、独立样本、细胞群与处理","pseudobulk 计数、Wald 与 BH",("groupby","sample_key","condition_key","reference_level","test_level","min_cells","min_replicates")),
+    Block("abundance","细胞群差异丰度","样本级 arcsin-sqrt 模型","每样本群计数与处理","比例差、模型统计与 BH",("groupby","sample_key","condition_key","reference_level","test_level","min_replicates")),
+    Block("enrichment","功能过表达富集","SciPy hypergeom / BH","标记或 pseudobulk 结果与 GMT","ORA、命中基因与背景审计",("enrichment_source","group","gene_sets","de_fdr","de_logfc","de_direction","marker_logfc","marker_min_pct","min_set_size","max_set_size")),
+    Block("trajectory","PAGA 与扩散拟时间","Scanpy PAGA / DPT","既有图、分组与根群或根细胞","PAGA 连接与逐细胞拟时间",("groupby","root_group","root_cell","root_extreme","time_key","time_extreme","n_dcs","sample_key","condition_key")),
+    Block("communication","植物配受体共表达","表达均值 / 标签置换","对数表达、细胞群与配受体 TSV","候选互作、置换 p 与 BH",("groupby","lr_pairs","min_pct","n_perms","seed")),
     Block("export","图、表与交接对象","AnnData / Matplotlib","计数、表示、图与分区","H5AD、图表、回读记录")
 ]
 INDEX={b.id:b for b in BLOCKS}

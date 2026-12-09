@@ -83,6 +83,9 @@ def _capture(lib, reference, cfg, *, predict, keep_design=False):
     else:
         for k in ("sample","condition","batch","modality"):
             met[k] = str(lib.get(k) or (lib["id"] if k=="sample" else "unspecified"))
+    for key in obj.obs.columns:
+        if key not in met:
+            met[key] = obj.obs[key].to_numpy()
     met.index = pd.Index([f"{str(lib['id']).strip()}:{s}" for s in obj.obs_names],name="cell_id")
     obj.obs = met.copy()
     warnings = []

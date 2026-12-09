@@ -13,6 +13,22 @@ def input_slots(module, keys, cfg):
         return {"pca":"obsm/X_pca","batch":"obs/batch","condition":"obs/condition"}
     if module == "doublets":
         return {"counts":raw, "capture":"obs/capture"}
+    if module in ("markers", "annotate", "score_genes", "communication"):
+        slots = {"expression":"X"}
+        if module != "score_genes":
+            slots["labels"] = "obs/"+cfg.get("groupby", "cell_type" if module == "communication" else "leiden")
+        return slots
+    if module in ("pseudobulk", "abundance"):
+        slots = {"sample":"obs/"+cfg.get("sample_key", "sample"), "condition":"obs/"+cfg.get("condition_key", "condition"),
+                 "cell_labels":"obs/"+cfg.get("groupby", "cell_type")}
+        if module == "pseudobulk":
+            slots["counts"] = raw
+        return slots
+    if module == "enrichment":
+        return {"expression":"X"}
+    if module == "trajectory":
+        return {"graph":"obsp/connectivities", "distances":"obsp/distances", "neighbors":"uns/neighbors",
+                "labels":"obs/"+cfg.get("groupby", "cell_type")}
     if module == "normalize":
         slots = {"counts":raw}
         if cfg.get("analysis_layer") == "soupx":
@@ -52,8 +68,10 @@ def checked_slots(f,source,module,params,external):
     needed=list(slots.values())
     if module == "hvg" and "expression" in slots and "uns/log1p" not in f:
         raise ValueError("离散度法需要已归一化的对数表达 X 及其 uns/log1p 元数据")
-    if module in ("hvg","doublets","normalize") and slots.get("counts") == "X" and "uns/log1p" in f:
+    if module in ("hvg","doublets","normalize","pseudobulk") and slots.get("counts") == "X" and "uns/log1p" in f:
         raise ValueError("对数表达不能作原始计数，请提供 layers/counts")
+    if external and module == "enrichment":
+        raise ValueError("富集需要本项目中已完成的标记或 pseudobulk 任务，以便读取完整结果表")
     if module == "umap":
         needed.extend(["uns/neighbors/params","obsp/distances"])
         for field,key in (("connectivities_key","connectivities"),("distances_key","distances")):
@@ -246,6 +264,18 @@ def run_component(spec, out):
         embed_graph(obj, cfg)
         methods = dict(min_dist=cfg["min_dist"], seed=cfg["seed"])
         outputs = {"embedding": member("obsm/X_umap")}
+    elif module in ("markers", "annotate", "score_genes", "pseudobulk", "abundance", "enrichment", "trajectory", "communication"):
+        from .blocks import step
+        from .downstream import run_downstream
+        with step(module):
+            methods, outputs, downstream_warnings = run_downstream(module, obj, cfg, slots, out, spec)
+        warnings.extend(downstream_warnings)
+        if module == "annotate":
+            outputs["cell_labels"] = [artifact(dest, "obs/cell_type")]
+        if module in ("markers", "pseudobulk", "abundance", "enrichment", "communication"):
+            from .cell_table import write_cell_table
+            write_cell_table(obj, out/"cells.tsv")
+            outputs["cell_table"] = [artifact(out/"cells.tsv")]
     else:
         main, comparison = cluster_partitions(obj, cfg, out, adjacency=obj.obsp["connectivities"])
         methods = dict(selected_resolution=main, stability=comparison)
@@ -265,7 +295,11 @@ def run_component(spec, out):
             raise ValueError("模块交接对象的细胞或基因轴回读不一致")
     finally:
         back.file.close()
+    stage_inputs = {k:[artifact(source,s)] for k,s in slots.items()}
+    for port in ("annotation_map", "gene_sets", "lr_pairs"):
+        if cfg.get(port):
+            stage_inputs[port] = [artifact(cfg[port])]
     _json(out/"summary.json", {"module": module, "parent_job": spec["parent_job"], "methods": methods, "warnings": warnings,
                                "cells":obj.n_obs, "genes":obj.n_vars, "readback_verified":True,
-                               "stage":{"inputs":{k:[artifact(source,s)] for k,s in slots.items()}, "outputs":outputs}})
+                               "stage":{"inputs":stage_inputs, "outputs":outputs}})
 

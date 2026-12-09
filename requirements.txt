@@ -7,3 +7,4 @@ scikit-misc==0.5.3
 pynndescent==0.7.0
 umap-learn==0.6.0
 pyarrow==26.0.1
+pydeseq2==0.5.3

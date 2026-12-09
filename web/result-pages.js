@@ -1,6 +1,6 @@
 const pageNames={catalog:'/',flow:'/',work:'/',panes:'/panes',files:'/files',plots:'/plots',runs:'/jobs'};
-const jobNames={normalize:'表达归一化',hvg:'高变基因选择',integrate:'Harmony 批次校正',doublets:'双细胞评分',call:'有效条码识别',ambient:'环境 RNA 校正',qc:'逐捕获质控',merge:'文库对齐',analysis:'完整分析',quality:'质控与清洗',from_qc:'从清洗对象继续',recluster:'分辨率比较',quantify:'定量',read_qc:'测序质检',build_reference:'参考构建',features:'归一化与高变基因',pca:'主成分与批次诊断',graph:'邻居图',umap:'UMAP 嵌入',leiden:'Leiden 分区'};
-const standalone=['normalize','hvg','features','pca','integrate','doublets','graph','umap','leiden'];
+const jobNames={normalize:'表达归一化',hvg:'高变基因选择',integrate:'Harmony 批次校正',doublets:'双细胞评分',call:'有效条码识别',ambient:'环境 RNA 校正',qc:'逐捕获质控',merge:'文库对齐',analysis:'完整分析',quality:'质控与清洗',from_qc:'从清洗对象继续',recluster:'分辨率比较',quantify:'定量',read_qc:'测序质检',build_reference:'参考构建',features:'归一化与高变基因',pca:'主成分与批次诊断',graph:'邻居图',umap:'UMAP 嵌入',leiden:'Leiden 分区',markers:'探索性标记',annotate:'细胞身份审核',score_genes:'基因集评分',pseudobulk:'细胞群内差异表达',abundance:'差异丰度',enrichment:'功能富集',trajectory:'PAGA 与扩散拟时间',communication:'配受体共表达'};
+const standalone=['normalize','hvg','features','pca','integrate','doublets','graph','umap','leiden','markers','annotate','score_genes','pseudobulk','abundance','enrichment','trajectory','communication'];
 function moduleParents(name){
   const stages={features:['quality',...standalone],pca:standalone,graph:['pca','graph','umap','leiden'],umap:['graph','umap','leiden'],leiden:['graph','umap','leiden']};
   const allowed=['analysis','from_qc','recluster',...(stages[name]||[])];
@@ -64,7 +64,7 @@ async function loadPlots(){
   const jobs=plotJobs();
   if(!visual.pinned&&!jobs.some(j=>j.id===visual.job))visual.job='';
   if(!visual.pinned&&!visual.job&&jobs.length){
-    const withPlots=jobs.find(j=>['analysis','from_qc','recluster','quality','pca','umap','leiden','read_qc'].includes(j.action));
+    const withPlots=jobs.find(j=>['analysis','from_qc','recluster','quality','pca','umap','leiden','read_qc','markers','trajectory','pseudobulk','abundance','enrichment','communication'].includes(j.action));
     visual.job=(withPlots||jobs[0]).id;
   }
   visual.items=[];visual.loading=true;visual.error='';renderPlots();
@@ -180,7 +180,11 @@ function taskDownloads(r,job){
   const names=[
     ['analysis.h5ad','分析对象 H5AD'],['qc.h5ad','质控检查点 H5AD'],
     ['component.h5ad',r.action==='leiden'?'分群 H5AD':'本步结果 H5AD'],
-    ['cells.tsv','细胞结果表'],['qc_cells.tsv','逐条码质控表'],['qc_libraries.tsv','逐捕获质控汇总']
+    ['cells.tsv','细胞结果表'],['qc_cells.tsv','逐条码质控表'],['qc_libraries.tsv','逐捕获质控汇总'],
+    ['markers.tsv','完整标记表'],['marker_shortlist.tsv','标记短名单'],['annotation_review.tsv','注释审核表'],
+    ['differential_expression.tsv','差异表达表'],['pseudobulk_counts.tsv','pseudobulk 整数计数'],['pseudobulk_samples.tsv','pseudobulk 样本表'],
+    ['differential_abundance.tsv','差异丰度表'],['abundance_samples.tsv','样本群计数表'],
+    ['enrichment.tsv','功能富集表'],['trajectory.tsv','扩散拟时间表'],['communication.tsv','配受体结果表']
   ];
   const link=(file,label)=>'<a class="btn" download href="'+e(resultURL(directory+file,true))+'">'+e(label)+'</a>';
   const files=names.filter(([name])=>outputs.has(absolute+name)).map(([name,label])=>link(name,'下载'+label));

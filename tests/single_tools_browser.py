@@ -110,12 +110,12 @@ def check_catalog(page, base, project, folder):
     tools = catalog["single_tools"] + catalog["inspections"] + [{**u, "ports": u} for u in catalog["utilities"]]
     workflows = catalog["workflows"]
     ids = [flow["id"] for flow in workflows]
-    assert ids == ["reads", "qc", "matrix", "structure"]
+    assert ids == ["reads", "qc", "matrix", "structure", "identity", "comparison", "dynamics"]
     page.goto(f"{base}/?project={project}")
     page.locator("#serverDot.ready").wait_for()
     assert page.locator('main [data-flow]').evaluate_all("links=>links.map(a=>a.dataset.flow)") == ids
     assert page.locator('#workflowNav [data-flow]').evaluate_all("links=>links.map(a=>a.dataset.flow)") == ids
-    assert page.locator('.flow-tile strong').all_inner_texts() == ["原始读段与定量", "质量控制与清洗", "矩阵对齐与合并", "降维与聚类"]
+    assert page.locator('.flow-tile strong').all_inner_texts() == ["原始读段与定量", "质量控制与清洗", "矩阵对齐与合并", "降维与聚类", "细胞身份与标记", "样本比较与功能富集", "轨迹与细胞通讯"]
     page.screenshot(path=folder / "catalog.png", full_page=True)
     checks = {}
     for flow in workflows:
@@ -168,7 +168,7 @@ def check_links(page, base, project):
         elif view == "flow":
             assert page.locator('#workflowNav [data-flow][aria-current="page"]').get_attribute("data-flow") == route.split("=")[1]
         else:
-            assert page.locator(".flow-tile").count() == 4
+            assert page.locator(".flow-tile").count() == 7
         routes[route] = page.locator("main h1").inner_text()
     return routes
 

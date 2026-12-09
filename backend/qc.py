@@ -165,7 +165,7 @@ def read_counts(path, counts_layer=None, *, corrected=False, keep_design=False, 
             obj = ad.read_h5ad(path)
             barcodes = _h5ad_barcodes(obj, capture_id)
             if keep_design:
-                design = obj.obs.loc[:, [k for k in (*DESIGN_FIELDS,"sample_from_capture") if k in obj.obs]].copy()
+                design = obj.obs.copy()
                 design.index = barcodes
             layer = count_layer_name(counts_layer, obj.layers)
             if layer and layer not in obj.layers:

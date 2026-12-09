@@ -3,7 +3,10 @@ const archivedWorkflows = [
   {id:'reads', title:'原始读段与定量', actions:['read_qc','build_reference','quantify']},
   {id:'qc', title:'质量控制与清洗', actions:['qc','compare_gene_ids','split_captures','call','ambient','doublets']},
   {id:'matrix', title:'矩阵对齐与合并', actions:['merge']},
-  {id:'structure', title:'降维与聚类', actions:['normalize','hvg','features','pca','integrate','graph','umap','leiden']}
+  {id:'structure', title:'降维与聚类', actions:['normalize','hvg','features','pca','integrate','graph','umap','leiden']},
+  {id:'identity', title:'细胞身份与标记', actions:['markers','annotate','score_genes']},
+  {id:'comparison', title:'样本比较与功能富集', actions:['pseudobulk','abundance','enrichment']},
+  {id:'dynamics', title:'轨迹与细胞通讯', actions:['trajectory','communication']}
 ];
 const flowGuides = {
   reads:{icon:'database',summary:'检查成对 FASTQ，用同一组装的 FASTA 和 GTF 建立索引，或直接用现有索引定量。',
@@ -13,7 +16,13 @@ const flowGuides = {
   matrix:{icon:'table',summary:'把一个或多个捕获的整数计数对齐到同一基因轴。已有质控去留表时可按表保留条码，省略时使用输入的全部候选条码。',
     inputs:'逐捕获整数矩阵，可附逐条码质控去留表',outputs:'对齐的整数计数 H5AD、基因轴与计数损失表'},
   structure:{icon:'layers',summary:'从计数、表达、主成分或邻居图进入相应工具。同一张邻居图可分别用于 UMAP 嵌入和 Leiden 聚类。',
-    inputs:'带有所需计数、表达、主成分或图的 H5AD',outputs:'主成分、邻居图、二维嵌入或分群编号'}
+    inputs:'带有所需计数、表达、主成分或图的 H5AD',outputs:'主成分、邻居图、二维嵌入或分群编号'},
+  identity:{icon:'layers',summary:'先比较各群标记，再由研究者审核细胞身份或计算基因集分数。',
+    inputs:'带分组和对数表达的 H5AD',outputs:'标记表、cell_type、注释证据或逐细胞分数'},
+  comparison:{icon:'table',summary:'以独立生物样本为重复比较表达和丰度，再用实际检测背景做功能富集。',
+    inputs:'原始整数、样本、细胞群与处理',outputs:'pseudobulk DE、差异丰度与 ORA'},
+  dynamics:{icon:'layers',summary:'用正交证据确定轨迹根，或基于植物配受体资源提出通讯候选。',
+    inputs:'图、细胞标签、根群或植物配受体表',outputs:'PAGA/DPT 或置换检验候选互作'}
 };
 function workflows(){return S.boot.workflows||archivedWorkflows}
 function workflowFor(action){return workflows().find(flow=>flow.actions.includes(action))}
@@ -23,6 +32,9 @@ function inputStageFor(action){
   if(['read_qc','build_reference','quantify'].includes(action))return 1;
   if(['compare_gene_ids','split_captures','call','ambient','qc','doublets','merge'].includes(action))return 2;
   if(['graph','umap','leiden'].includes(action))return 4;
+  if(['markers','annotate','score_genes'].includes(action))return 6;
+  if(['pseudobulk','abundance','enrichment'].includes(action))return 7;
+  if(['trajectory','communication'].includes(action))return 8;
   return 3;
 }
 function toolsInCatalog(){
@@ -107,7 +119,36 @@ const toolFields = {
   n_neighbors:['邻居数','number',15,{min:2,max:1000,step:1}],graph_representation:['建图表示','select','auto',{choices:[['auto','采用对象内的表示'],['X_pca','原始 PCA'],['X_pca_harmony','Harmony PCA']]}],
   seed:['随机种子','number',42,{min:0,max:2147483647,step:1}],min_dist:['UMAP 最小距离','number',.5,{min:0,max:1,step:'any'}],
   graph_n_pcs:['建图使用的前几维','number','',{min:1,step:1,placeholder:'留空使用输入的全部维度',help:'从所选 PCA 或 Harmony 表示的第一维起取用。'}],
-  resolutions:['Leiden 分辨率','array',[.5,1],{placeholder:'0.5, 1'}],selected_resolution:['主分辨率','number','',{step:'any',min:0,placeholder:'留空使用列表首项'}]
+  resolutions:['Leiden 分辨率','array',[.5,1],{placeholder:'0.5, 1'}],selected_resolution:['主分辨率','number','',{step:'any',min:0,placeholder:'留空使用列表首项'}],
+  groupby:['细胞分组字段','text','leiden',{help:'例如 leiden 或 cell_type；须存在于 H5AD 的 obs。'}],
+  annotation_map:['审核后的注释映射 TSV','text','',{full:true,placeholder:'包含分组（或 group）与 cell_type，可附 evidence'}],
+  gene_sets:['基因集 GMT 文件','text','',{full:true,placeholder:'GMT 中的基因 ID 必须与表达轴一致'}],
+  marker_logfc:['标记最小 log fold change','number',.5,{min:0,step:'any'}],
+  marker_min_pct:['群内最低检出比例','number',.25,{min:0,max:1,step:'any'}],
+  marker_max_reference_pct:['群外最高检出比例','number',.75,{min:0,max:1,step:'any'}],
+  marker_top_n:['每群短名单基因数','number',10,{min:1,max:100,step:1}],
+  min_set_size:['基因集最少匹配基因数','number',3,{min:1,max:10000,step:1}],
+  max_set_size:['基因集最多背景基因数','number',500,{min:1,max:100000,step:1}],
+  sample_key:['独立样本字段','text','sample'],
+  condition_key:['处理条件字段','text','condition'],
+  reference_level:['参照组','text','',{placeholder:'例如 00 hours 或 control'}],
+  test_level:['比较组','text','',{placeholder:'例如 08 hours 或 treated'}],
+  min_cells:['每份 pseudobulk 最少细胞数','number',10,{min:1,step:1}],
+  min_replicates:['每组最少独立样本数','number',2,{min:2,max:100,step:1}],
+  enrichment_source:['富集输入来源','select','markers',{choices:[['markers','探索性标记'],['pseudobulk','pseudobulk 差异表达']]}],
+  group:['待解释的细胞群','text','',{placeholder:'与来源表的 group 完全一致'}],
+  de_fdr:['差异表达 FDR 上限','number',.05,{min:0,max:1,step:'any'}],
+  de_logfc:['差异表达 |log2FC| 下限','number',.5,{min:0,step:'any'}],
+  de_direction:['差异方向','select','both',{choices:[['both','双向'],['up','比较组上调'],['down','比较组下调']]}],
+  root_group:['轨迹根群','text','',{placeholder:'有正交证据支持的起始细胞群'}],
+  root_cell:['根细胞（可选）','text','',{placeholder:'留空在根群内按 PCA 极端值定位'}],
+  root_extreme:['根群定位方式','select','min',{choices:[['min','第一 PC 最小值'],['max','第一 PC 最大值']]}],
+  time_key:['真实时间字段（可选）','text','',{placeholder:'例如 condition；优先按最早时间选根'}],
+  time_extreme:['时间锚点方向','select','earliest',{choices:[['earliest','最早时间'],['latest','最晚时间']]}],
+  n_dcs:['扩散成分数','number',10,{min:2,max:100,step:1}],
+  lr_pairs:['植物配受体 TSV','text','',{full:true,placeholder:'包含 ligand, receptor 两列'}],
+  min_pct:['最低检出比例','number',.1,{min:0,max:1,step:'any'}],
+  n_perms:['标签置换次数','number',1000,{min:1,max:1000000,step:1}]
 };
 const perCaptureHelp={
   qc:'逐捕获统计已判定的候选条码。不同参考的捕获可选“尚未指定参考”分别查看 UMI、检出基因数和去留。计算细胞器比例时，按匹配的细胞器基因表分组。',
@@ -246,6 +287,9 @@ function toolSettings(t){
     if(key==='quantifier')return quantifierField();
     if(key==='whitelist')return auxField('条码白名单（可使用内置文件）','whitelist');
     if(key==='gene_id_map')return auxField('原始基因 ID 映射（可选）','gene_id_map','留空使用索引配套映射，或选择匹配的映射 JSON');
+    if(key==='annotation_map')return auxField('审核后的注释映射 TSV','annotation_map','包含分组（或 group）与 cell_type，可附 evidence');
+    if(key==='gene_sets')return auxField('基因集 GMT 文件','gene_sets','GMT 中的基因 ID 必须与表达轴一致');
+    if(key==='lr_pairs')return auxField('植物配受体 TSV','lr_pairs','包含 ligand, receptor 两列');
     if(!(key in toolFields))return '';
     if(t.action==='hvg'&&key==='analysis_layer')return '';
     const [label,type,fallback,attributes]=toolFields[key];

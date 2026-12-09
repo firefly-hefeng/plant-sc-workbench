@@ -56,6 +56,17 @@ class QualityControlTests(unittest.TestCase):
         self.assertIn("high_plastid",obj.obs.at["L:b0","filter_reason"])
         self.assertTrue(np.isnan(obj.obs.at["L:b1","plastid_pct"]))
 
+    def test_custom_observation_fields_survive_qc(self):
+        path=self.matrix("counts",[[2,2,0],[0,0,10]])
+        source=ad.read_h5ad(path)
+        source.obs["cell_type"]=["Xylem Pole Pericycle","Lateral Root Primordia"]
+        source.obs["curator_note"]=["keep-a","keep-b"]
+        source.write_h5ad(path)
+        obj,_,_=_capture({"id":"L","path":str(path),"sample":"unspecified","condition":"unspecified","batch":"unspecified"},
+                         {"sets":{}},parameters(),predict=False,keep_design=True)
+        self.assertEqual(obj.obs.cell_type.tolist(),["Xylem Pole Pericycle","Lateral Root Primordia"])
+        self.assertEqual(obj.obs.curator_note.tolist(),["keep-a","keep-b"])
+
     def test_mismatched_axes_and_native_qc(self):
         x=self.matrix("x",[[20,1,1,10],[0,0,0,3]],["g1","g2","g3","extra"])
         y=self.matrix("y",[[4,2,1]],["g3","g1","g2"])

@@ -16,7 +16,8 @@ from .storage import child
 LIBRARY_ROLES={"reads","counts","libraries"}
 INDEX_DIRECTORY_ROLES = ("star_index", "reference_dir")
 AUXILIARY={"fasta":(".fa",".fas",".fna",".fasta",".fa.gz",".fas.gz",".fna.gz",".fasta.gz"),"gtf":(".gtf",".gtf.gz"),"whitelist":(".txt",".gz",".tsv"),
-           "custom_reference":(".tsv",".json"),"gene_id_map":(".json",),"clusters_tsv":(".tsv",),"qc_tsv":(".tsv",),"doublets_tsv":(".tsv",)}
+           "custom_reference":(".tsv",".json"),"gene_id_map":(".json",),"clusters_tsv":(".tsv",),"qc_tsv":(".tsv",),"doublets_tsv":(".tsv",),
+           "annotation_map":(".tsv",".csv"),"gene_sets":(".gmt",),"lr_pairs":(".tsv",".csv")}
 
 class SettingsConflict(ValueError):
     """Two clients changed the same input since reading the project."""
@@ -169,7 +170,7 @@ def receive(store, query, stream, length):
         entries=[(Path(f"__upload_file_{i}")/p if str(p).casefold() in repeated else p, n)
                  for i,(p,n) in enumerate(entries,1)]
         duplicate_sources={p:(i,n) for i,(p,n) in enumerate(entries,1) if len(p.parts)==2}
-    if query["role"] in {"custom_reference", "fasta", "gtf", "comparison_gtf", "gene_id_map"} and len(entries) != 1:
+    if query["role"] in {"custom_reference", "fasta", "gtf", "comparison_gtf", "gene_id_map", "annotation_map", "gene_sets", "lr_pairs"} and len(entries) != 1:
         raise ValueError("每次请选择一份参考文件。")
     same_root = len({p.parts[0] for p, _ in entries}) == 1 and all(len(p.parts)>1 for p, _ in entries)
     index_directory = query["role"] in INDEX_DIRECTORY_ROLES

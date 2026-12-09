@@ -61,8 +61,8 @@ class SingleToolsTests(unittest.TestCase):
         from backend.ports import WORKFLOWS
         from backend.utilities import catalog as utilities
         actions = [action for flow in WORKFLOWS for action in flow["actions"]]
-        self.assertEqual([flow["id"] for flow in WORKFLOWS], ["reads", "qc", "matrix", "structure"])
-        self.assertEqual([flow["title"] for flow in WORKFLOWS], ["原始读段与定量", "质量控制与清洗", "矩阵对齐与合并", "降维与聚类"])
+        self.assertEqual([flow["id"] for flow in WORKFLOWS], ["reads", "qc", "matrix", "structure", "identity", "comparison", "dynamics"])
+        self.assertEqual([flow["title"] for flow in WORKFLOWS], ["原始读段与定量", "质量控制与清洗", "矩阵对齐与合并", "降维与聚类", "细胞身份与标记", "样本比较与功能富集", "轨迹与细胞通讯"])
         self.assertEqual(WORKFLOWS[1]["actions"][:3], ["qc", "compare_gene_ids", "split_captures"])
         self.assertEqual(WORKFLOWS[2]["actions"], ["merge"])
         self.assertCountEqual(actions, [row["action"] for row in [*catalog, gene_axis, *utilities()]])

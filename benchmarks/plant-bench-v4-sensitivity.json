@@ -1,0 +1,31 @@
+{
+  "schema": "plant-sensitivity-bench/1",
+  "source_protocol": "plant-bench-v4",
+  "protocol": "docs/Bench-v4敏感性与稳定性复核.md",
+  "soy_case": {
+    "id": "soybean-nodule2",
+    "species": "Glycine max",
+    "organ": "nodule",
+    "modality": "snRNA",
+    "reference": "gma-v40-rs202501",
+    "matrix": "E:/plant-sc-workbench-acceptance/soybean-GSE226149-axis-20261121-17/inputs/GSM7065811",
+    "expected_droplets": 1883871,
+    "expected_genes": 57147,
+    "expected_nonzero": 35712040,
+    "expected_umi": 48565100,
+    "marker_panel_refseq": "resources/markers/soybean-nodule-literature-refseq-v1.json"
+  },
+  "baseline": {
+    "min_counts": 1,
+    "min_genes": 1
+  },
+  "candidate": {
+    "min_counts": 500,
+    "min_genes": 200
+  },
+  "seeds": [42, 43, 44],
+  "resolutions": [0.25, 0.5, 1.0],
+  "selected_resolution": 0.5,
+  "planned_tasks": 8,
+  "decision_rule": "候选必须同时提高多 seed ARI、保持完整排名中的文献证据且通过整数计数审计；不以作者细胞数、单一 ARI 或 top-50 命中单独升级默认。"
+}

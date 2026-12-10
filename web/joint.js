@@ -78,7 +78,8 @@ function jointSettings(){
   return card('联合运行参数','sliders',groups)+card('预览与提交','play',
     '<p class="hint">预览核对本次输入、工具和参数。计算完成后，项目任务内可下载交付文件及回执。</p>'+
     '<p class="hint" data-joint-impact'+(jointCanPreviewQC(libs)?'':' hidden')+'>可先核对各捕获的保留数，再决定质控阈值。预览发生在双细胞处理及跨库基因对齐之前。</p>'+
-    '<div class="actions">'+btn('预览联合方案','joint-preview','report','',S.boot.read_only||jointBusy?'disabled':'')+
+    '<div class="actions">'+btn('应用低深度 snRNA 敏感性参数','joint-low-depth','sliders')+
+    btn('预览联合方案','joint-preview','report','',S.boot.read_only||jointBusy?'disabled':'')+
     btn('预览过滤影响','joint-qc-preview','report','','data-joint-impact'+(jointCanPreviewQC(libs)?'':' hidden'))+'</div>'+
     '<div id="qcPreview" aria-live="polite">'+(jointCanPreviewQC(libs)?qcPreviewHTML():'')+'</div>'+
     '<div id="jointReview" aria-live="polite">'+jointReviewHTML()+'</div>');

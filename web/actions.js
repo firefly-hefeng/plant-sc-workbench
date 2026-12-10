@@ -225,6 +225,13 @@ async function handle(act,el){
     case 'utility-folder':go('files');S.scope='project';S.scopeLibrary='';openDir(el.dataset.path);break;
     case 'run-summary':await showScientificSummary(el.dataset.id);break;
     case 'joint-preview':await requireProject(()=>jointRun(true));break;
+    case 'joint-low-depth':{
+      for(const [key,value] of Object.entries({min_counts:500,min_genes:200})){
+        S.draft.params[key]=value;
+        const input=q(`[data-param="${key}"]`);if(input)input.value=String(value);
+      }
+      markChanged();toast('已填入 500 UMI / 200 基因。请先预览过滤影响，再决定是否提交。');break
+    }
     case 'joint-qc-preview':await requireProject(jointPreviewQC);break;
     case 'joint-submit':await requireProject(()=>jointRun(false));break;
     case 'view-embedding':openPlots(el.dataset.id,'umap');break;

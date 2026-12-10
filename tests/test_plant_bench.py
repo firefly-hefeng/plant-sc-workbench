@@ -91,3 +91,16 @@ class PlantBenchTests(TestCase):
                                                                        "neighbor_retention":.8}}})
         self.assertEqual(integration["after"]["batch_mixing"], .1)
         self.assertEqual(integration["neighbor_retention"], .8)
+
+    def test_partition_stability_uses_common_barcodes(self):
+        from benchmarks.plant_bench import partition_stability
+        obj = ad.AnnData(sparse.csr_matrix(np.eye(3)),
+                       obs=pd.DataFrame({"leiden":["0", "0", "1"], "barcode":["a", "b", "c"]}, index=["a", "b", "c"]))
+        result = partition_stability({42:obj, 43:obj.copy()})
+        self.assertEqual(result["evaluated_cells"], 3)
+        self.assertEqual(result["median_ari"], 1.0)
+        self.assertEqual(result["pairs"][0]["left_seed"], 42)
+        changed = obj.copy()
+        changed.obs.iloc[0, changed.obs.columns.get_loc("leiden")] = "1"
+        result = partition_stability({42:obj, 43:changed})
+        self.assertLess(result["median_ari"], 1.0)

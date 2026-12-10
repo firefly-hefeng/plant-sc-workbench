@@ -174,3 +174,29 @@ def integration_score(summary):
         result.update(before=integration["before"], after=integration["after"],
                       neighbor_retention=integration["neighbor_retention"])
     return result
+
+
+def partition_stability(objects):
+    """Compare partitions from the same cells across seeds without using author labels."""
+    labels = {}
+    for seed, obj in objects.items():
+        key = obj.obs.barcode.astype(str) if "barcode" in obj.obs else obj.obs_names.astype(str)
+        if not key.is_unique:
+            raise ValueError("稳定性比较要求唯一的细胞条码")
+        labels[str(seed)] = pd.Series(obj.obs.leiden.astype(str).to_numpy(), index=key)
+    if len(labels) < 2:
+        raise ValueError("至少需要两个 seed 才能评价稳定性")
+    common = set.intersection(*(set(series.index) for series in labels.values()))
+    if not common or any(len(series) != len(common) for series in labels.values()):
+        raise ValueError("各 seed 的细胞集合不一致")
+    ordered = sorted(common)
+    aligned = {seed:series.loc[ordered] for seed,series in labels.items()}
+    rows = []
+    seeds = sorted(aligned, key=int)
+    for index, left in enumerate(seeds):
+        for right in seeds[index+1:]:
+            rows.append({"left_seed":int(left), "right_seed":int(right),
+                         "ari":float(adjusted_rand_score(aligned[left], aligned[right]))})
+    values = [row["ari"] for row in rows]
+    return {"evaluated_cells":len(ordered), "pairs":rows,
+            "median_ari":float(np.median(values)), "min_ari":float(np.min(values))}

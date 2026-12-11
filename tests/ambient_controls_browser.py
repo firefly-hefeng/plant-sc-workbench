@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 WORK = Path(os.environ.get("PLANT_AMBIENT_GUI_WORK", ROOT/"validation"/"ambient-controls-gui"))
 HOST = os.environ.get("PLANT_TEST_URL", "http://127.0.0.1:8900")
-FIXTURE = ROOT/"validation"/"r-parameter-smoke-20261211-222944"
+FIXTURE = Path(os.environ.get("PLANT_AMBIENT_FIXTURE", WORK/"inputs"))
 OUT = WORK/"browser"
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -38,9 +38,43 @@ def strict_receipt(path):
     return json.loads(path.read_text(encoding="utf-8"), parse_constant=reject)
 
 
+def ensure_fixture():
+    expected = [FIXTURE/relative for relative in
+                ("raw/matrix.mtx.gz", "filtered/matrix.mtx.gz", "clusters/provisional_groups.tsv")]
+    if all(path.is_file() for path in expected):
+        return
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import numpy as np
+    from scipy import sparse
+    from backend import upstream
+
+    rng = np.random.default_rng(42)
+    n, g, ambient_n = 180, 160, 420
+    ambient = np.full(g, 0.3)
+    ambient[:12] = 8
+    ambient /= ambient.sum()
+    profiles = []
+    for group in np.arange(n) % 6:
+        weight = np.ones(g)*0.12
+        start = (group*20) % (g-18)
+        weight[start:start+18] = 12
+        probability = .94*weight/weight.sum()+.06*ambient
+        profiles.append(rng.multinomial(int(rng.integers(500, 1000)), probability))
+    background = [rng.multinomial(int(rng.integers(6, 70)), ambient) for _ in range(ambient_n)]
+    matrix = sparse.csc_matrix(np.asarray(profiles+background).T)
+    tags = [f"bc{x}" for x in range(n+ambient_n)]
+    genes = [(f"G{i}", f"G{i}", "Gene Expression") for i in range(g)]
+    FIXTURE.mkdir(parents=True, exist_ok=True)
+    upstream._write_mex(FIXTURE/"raw", matrix, genes, tags)
+    upstream._write_mex(FIXTURE/"filtered", matrix[:, :n], genes, tags[:n])
+    (FIXTURE/"clusters").mkdir(parents=True, exist_ok=True)
+    (FIXTURE/"clusters"/"provisional_groups.tsv").write_text(
+        "barcode\tcluster\n"+"".join(f"bc{i}\tG{i%6}\n" for i in range(n)), encoding="utf-8")
+
+
 def main():
-    for relative in ("raw/matrix.mtx.gz", "filtered/matrix.mtx.gz", "clusters/provisional_groups.tsv"):
-        assert (FIXTURE/relative).is_file(), FIXTURE/relative
+    ensure_fixture()
     project = api("/api/projects", {"name":"Ambient controls · real browser", "path":""})["id"]
     jobs = {}
     page_errors = []

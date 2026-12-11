@@ -79,19 +79,22 @@ async function startJob(action,previewLayout=false){
   if(!tool||action!==tool.action)throw Error('请选择已登记的单步工具。');
   validateSpec(action);
   const pid=S.project.id;
-  const params=visibleToolParams(tool);
-  const spec=dataSpec(action,standalone.includes(action)||action==='build_reference'?[]:stageLibraries());
-  spec.params=params;
-  if(!['quantify','qc'].includes(action)){spec.reference='none';spec.custom_reference=''}
-  const attachments=({ambient:['filtered_path','clusters_tsv'],qc:['filtered_path'],merge:['filtered_path','qc_tsv','corrected_path','corrected_counts_layer','doublets_tsv','doublet_policy']})[action]||[];
-  spec.libraries=spec.libraries.map(lib=>Object.fromEntries(Object.entries(lib).filter(([key])=>
-    !['filtered_path','raw_path','corrected_path','corrected_counts_layer','clusters_tsv','qc_tsv','doublets_tsv','doublet_policy'].includes(key)||attachments.includes(key))));
-  if(standalone.includes(action)){
-    const src=moduleInput(),parent=q('#componentParent')?.value;
-    if(src.mode==='file'?!src.file:!parent)throw Error('请为当前工具选择来源对象。');
-    if(src.mode==='file')spec.external_h5ad=src.file;
-    else spec.parent_job=parent;
-  }
+  const buildSpec=()=>{
+    const current=dataSpec(action,standalone.includes(action)||action==='build_reference'?[]:stageLibraries());
+    current.params=visibleToolParams(tool);
+    if(!['quantify','qc'].includes(action)){current.reference='none';current.custom_reference=''}
+    const attachments=({ambient:['filtered_path','clusters_tsv'],qc:['filtered_path'],merge:['filtered_path','qc_tsv','corrected_path','corrected_counts_layer','doublets_tsv','doublet_policy']})[action]||[];
+    current.libraries=current.libraries.map(lib=>Object.fromEntries(Object.entries(lib).filter(([key])=>
+      !['filtered_path','raw_path','corrected_path','corrected_counts_layer','clusters_tsv','qc_tsv','doublets_tsv','doublet_policy'].includes(key)||attachments.includes(key))));
+    if(standalone.includes(action)){
+      const src=moduleInput(),parent=q('#componentParent')?.value;
+      if(src.mode==='file'?!src.file:!parent)throw Error('请为当前工具选择来源对象。');
+      if(src.mode==='file')current.external_h5ad=src.file;
+      else current.parent_job=parent;
+    }
+    return current;
+  };
+  const spec=buildSpec();
   const selectionAtPlan=sourceSelectionRevision;
   let previewBody;
   if(previewLayout){
@@ -112,12 +115,11 @@ async function startJob(action,previewLayout=false){
     if(!previewBody.textContent)previewBody.textContent='当前服务未返回逐捕获读段布局。';
     return;
   }
-  if(plan.gene_id_map_sha256)spec.params.gene_id_map_sha256=plan.gene_id_map_sha256;
-  if(['build_reference','quantify'].includes(action)&&selectionAtPlan!==sourceSelectionRevision){
-    if(pid!==S.project?.id||S.tool!==action||S.view!=='work')return;
-    throw Error('参考来源已更改。请核对所选文件后重新执行。');
-  }
+  if(pid!==S.project?.id||S.tool!==action||S.view!=='work')throw Error('预检期间已切换项目或工具，请重新核对后再提交。');
+  if(['build_reference','quantify'].includes(action)&&selectionAtPlan!==sourceSelectionRevision)throw Error('参考来源已更改。请核对所选文件后重新执行。');
+  if(JSON.stringify(buildSpec())!==JSON.stringify(spec))throw Error('预检期间输入或参数已更改，请核对当前内容后重新执行。');
   if(!plan.ready)throw Error(plan.blocks.flatMap(b=>b.issues).join('；'));
+  if(plan.gene_id_map_sha256)spec.params.gene_id_map_sha256=plan.gene_id_map_sha256;
   const r=await api('/api/tool-jobs',spec);
   if(pid!==S.project?.id)return;
   await pollJobs(false);if(pid!==S.project?.id)return;
@@ -182,6 +184,9 @@ function setParam(input){
   }
   if(key==='preserve_gene_ids'){
     render();q('[data-param="preserve_gene_ids"]')?.focus({preventScroll:true});
+  }
+  if(key==='enrichment_source'){
+    render();q('[data-param="enrichment_source"]')?.focus({preventScroll:true});
   }
   if(key==='hvg_method'&&q('#hvgSource'))q('#hvgSource').innerHTML=hvgSourceField();
   if([...indexDirectoryRoles,'whitelist','chemistry'].includes(key)&&q('#quantReferenceStatus'))q('#quantReferenceStatus').innerHTML=quantificationReference();
@@ -276,8 +281,8 @@ async function handle(act,el){
     case 'zoom-in':changeZoom(1.35);break;
     case 'zoom-out':changeZoom(1/1.35);break;
     case 'report-generate':break;
-    case 'report-select-all':reportState.selected=new Set(successfulReportJobs().map(job=>job.id));renderReport();break;
-    case 'report-select-none':reportState.selected.clear();renderReport();break;
+    case 'report-select-all':reportState.selected=new Set(successfulReportJobs().map(job=>job.id));reportState.generated=null;renderReport();break;
+    case 'report-select-none':reportState.selected.clear();reportState.generated=null;renderReport();break;
     default:if(act.startsWith('stage-')){await stageAction(act,el);break}if(await handleWorkspaceAction(act,el))break;if(act.startsWith('job-'))await requireProject(()=>startJob(act.slice(4)));
   }
 }

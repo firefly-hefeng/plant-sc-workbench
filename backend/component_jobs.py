@@ -72,6 +72,11 @@ def checked_slots(f,source,module,params,external):
         raise ValueError("对数表达不能作原始计数，请提供 layers/counts")
     if external and module == "enrichment":
         raise ValueError("富集需要本项目中已完成的标记或 pseudobulk 任务，以便读取完整结果表")
+    if module == "enrichment":
+        kind = params.get("enrichment_source", "markers")
+        name = "markers.tsv" if kind == "markers" else "differential_expression.tsv"
+        if not (source.parent/name).is_file():
+            raise ValueError(f"来源任务缺少 {name}，请先运行对应的上游模块")
     if module == "umap":
         needed.extend(["uns/neighbors/params","obsp/distances"])
         for field,key in (("connectivities_key","connectivities"),("distances_key","distances")):
@@ -85,6 +90,8 @@ def checked_slots(f,source,module,params,external):
     if external and module=="features" and params.get("batch_hvg"):needed.append("obs/batch")
     missing=[s for s in needed if s not in f]
     if missing:raise ValueError("来源对象缺少所选模块需要的字段："+"、".join(missing))
+    if module in ("pca", "markers", "score_genes", "communication") and "uns/log1p" not in f:
+        raise ValueError("该分析需要已归一化的对数表达 X 及其 uns/log1p 元数据，请先完成归一化")
     if module == "graph":
         from .advanced import graph_dimensions
         node = f[slots["representation"]]

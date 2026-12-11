@@ -46,7 +46,7 @@ function jobHTML(j,compact=false){
   return '<article class="job"><div class="between"><strong class="row-name">'+e([act,jobResolution(j)].filter(Boolean).join(' · '))+'</strong>'+pill(jobLabels[state]||state,state)+'</div><span class="minor break">'+e(dateStr(j.created||j.created_at))+' · '+jobRecordLink(j.id,compact)+'</span>'+
   (['running','queued'].includes(state)&&Number.isFinite(percent)?'<div class="progress" role="progressbar" aria-label="运行进度" aria-valuenow="'+Math.round(percent)+'"><b style="width:'+Math.max(0,Math.min(100,percent))+'%"></b></div>':'')+
   (message?'<span class="'+(state==='failed'?'block-error':'hint break')+'">'+e(message)+'</span>':'')+
-  '<div class="job-actions">'+textBtn('输入与输出','task-io','data-id="'+e(j.id)+'"')+(done&&['analysis','quality','from_qc','recluster','read_qc','quantify','pca','umap','leiden'].includes(j.action)?textBtn('查看图表','view-plots','data-id="'+e(j.id)+'"'):'')+(done&&j.output?textBtn('查看结果','open-output','data-path="'+e(j.output)+'"'):'')+(done&&['analysis','quality','from_qc','recluster'].includes(j.action)?textBtn('质控摘要','run-summary','data-id="'+e(j.id)+'"'):'')+(done&&['analysis','from_qc','recluster'].includes(j.action)?textBtn('交互聚类图','view-embedding','data-id="'+e(j.id)+'"'):'')+(['running','queued'].includes(state)?textBtn('取消任务','cancel-job','data-id="'+e(j.id)+'"'):'')+'</div></article>';
+  '<div class="job-actions">'+textBtn('输入与输出','task-io','data-id="'+e(j.id)+'"')+(done&&['analysis','quality','from_qc','recluster','read_qc','quantify','pca','umap','leiden'].includes(j.action)?textBtn('查看图表','view-plots','data-id="'+e(j.id)+'"'):'')+(j.output?textBtn('查看结果目录','open-output','data-path="'+e(j.output)+'"'):'')+(done&&['analysis','quality','from_qc','recluster'].includes(j.action)?textBtn('质控摘要','run-summary','data-id="'+e(j.id)+'"'):'')+(done&&['analysis','from_qc','recluster'].includes(j.action)?textBtn('交互聚类图','view-embedding','data-id="'+e(j.id)+'"'):'')+(['running','queued'].includes(state)?textBtn('取消任务','cancel-job','data-id="'+e(j.id)+'"'):'')+'</div></article>';
 }
 function updateJobRegion(region,html){
   if(region.jobMarkup===html)return;
@@ -88,8 +88,7 @@ function renderRuns(){
   const fields='<div class="task-search"><label>查找任务<input type="search" id="jobSearch" placeholder="任务编号或工具名称" value="'+e(jobFilter.text)+'"></label>'+
     '<label>执行状态<select id="jobStateFilter">'+options([['','全部状态'],...Object.entries(jobLabels)],jobFilter.state)+'</select></label>'+
     '<button type="button" class="text-btn" id="resetJobFilter" hidden>清除任务筛选</button></div>';
-  const exportLink=S.project?'<a class="btn" download href="'+e(query('/api/project-export',{project:S.project.id}))+'">'+icon('install')+'导出完整项目</a>':'';
-  $main.innerHTML=hero('任务与接口','按任务核对实际输入、运行参数和结果。',exportLink+btn('刷新','refresh-jobs','refresh'))+
+  $main.innerHTML=hero('任务与接口','按任务核对实际输入、运行参数和结果。',projectExportControl()+btn('刷新','refresh-jobs','refresh'))+
     '<div id="queueState" class="hint"></div>'+card('项目任务','history',fields+'<div id="jobsList"></div>','<span id="jobCount" class="minor" role="status"></span>');
   const search=q('#jobSearch'),state=q('#jobStateFilter');
   function update(){filterProjectJobs();syncRoute(true)}

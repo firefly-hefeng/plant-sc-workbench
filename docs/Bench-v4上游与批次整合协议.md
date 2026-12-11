@@ -38,3 +38,9 @@ v4 增加此前未覆盖的 EmptyDrops、SoupX、双细胞报告和 Harmony 诊�
 原空间面板采用 Ensembl 风格的 `Glyma.xxGxxxxxx`，而本任务 RefSeq 矩阵采用 `GLYMA_xxGxxxxxx`。直接比较会产生“基因不存在”的假阴性，因此新增 `resources/markers/soybean-nodule-literature-refseq-v1.json`，保留原面板、DOI 和确定性 ID 转换，10 个源位点均逐一核对在矩阵中存在。
 
 top-50 召回为零必须原样保留，同时用 `marker_diagnostics` 交付 60 个群–基因组合的完整排名、效应量和检出比例；不得仅凭 top-50 零命中写成文献标记无表达或生物学阴性。数值型 Leiden 群号在评分输出中统一转为字符串，避免 NumPy `int64` 阻断 JSON 结果写入。
+
+## 执行勘误：Denyer 样本字段、MEX 闭环与参数登记
+
+历史 baseline `4586d4d3c056449f` 与 Harmony `8d4e661cf1904b2a` 的实际请求把 `dc1/dc2` 同时写入 `sample` 和 `batch`，不符合本协议 `sample=condition=WT` 的冻结设计。历史混合诊断主要使用 `condition=WT`，因此不据此撤回已有混合数值；但任何样本级统计或独立重复解释必须追溯此项字段错误。新运行统一改为 `sample=WT`，仅 `capture/batch` 使用 `dc1/dc2`，历史请求原样保留，不回写。
+
+新运行还在提交前流式核对大豆三份 MEX 的维度、非零坐标和整数 UMI，并分别记录来源与暂存文件的 SHA-256；暂存文件与来源不符时拒绝复用。分析任务显式提交 `seed=42` 和主分辨率 0.5，结果同时登记协议、runner 依赖及工作树 dirty 状态。新的计算使用独立 attempt 目录，不覆盖历史 `results.json`。

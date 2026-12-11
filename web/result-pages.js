@@ -2,6 +2,10 @@ const pageNames={catalog:'/',flow:'/',work:'/',panes:'/panes',files:'/files',plo
 const jobNames={normalize:'表达归一化',hvg:'高变基因选择',integrate:'Harmony 批次校正',doublets:'双细胞评分',call:'有效条码识别',ambient:'环境 RNA 校正',qc:'逐捕获质控',merge:'文库对齐',analysis:'完整分析',quality:'质控与清洗',from_qc:'从清洗对象继续',recluster:'分辨率比较',quantify:'定量',read_qc:'测序质检',build_reference:'参考构建',features:'归一化与高变基因',pca:'主成分与批次诊断',graph:'邻居图',umap:'UMAP 嵌入',leiden:'Leiden 分区',markers:'探索性标记',annotate:'细胞身份审核',score_genes:'基因集评分',pseudobulk:'细胞群内差异表达',abundance:'差异丰度',enrichment:'功能富集',trajectory:'PAGA 与扩散拟时间',communication:'配受体共表达'};
 const standalone=['normalize','hvg','features','pca','integrate','doublets','graph','umap','leiden','markers','annotate','score_genes','pseudobulk','abundance','enrichment','trajectory','communication'];
 function moduleParents(name){
+  if(name==='enrichment'){
+    const source=param('enrichment_source','markers');
+    return S.jobs.filter(j=>j.state==='succeeded'&&j.action===source&&(!Array.isArray(j.available_modules)||j.available_modules.includes(name)));
+  }
   const stages={features:['quality',...standalone],pca:standalone,graph:['pca','graph','umap','leiden'],umap:['graph','umap','leiden'],leiden:['graph','umap','leiden']};
   const allowed=['analysis','from_qc','recluster',...(stages[name]||[])];
   return S.jobs.filter(j=>j.state==='succeeded'&&(Array.isArray(j.available_modules)?j.available_modules.includes(name):allowed.includes(j.action)));
@@ -180,11 +184,12 @@ function taskDownloads(r,job){
   const names=[
     ['analysis.h5ad','分析对象 H5AD'],['qc.h5ad','质控检查点 H5AD'],
     ['component.h5ad',r.action==='leiden'?'分群 H5AD':'本步结果 H5AD'],
-    ['cells.tsv','细胞结果表'],['qc_cells.tsv','逐条码质控表'],['qc_libraries.tsv','逐捕获质控汇总'],
-    ['markers.tsv','完整标记表'],['marker_shortlist.tsv','标记短名单'],['annotation_review.tsv','注释审核表'],
+    ['cells.tsv','细胞结果表'],['qc_cells.tsv','逐条码质控表'],['qc_libraries.tsv','逐捕获质控汇总'],['doublets.tsv','双细胞评分表'],
+    ['pca_variance.tsv','PCA 方差表'],['cluster_comparison.tsv','分区比较表'],['cluster_samples.tsv','分区样本表'],['cluster_membership_overlap.tsv','分群成员重叠表'],
+    ['markers.tsv','完整标记表'],['marker_shortlist.tsv','标记短名单'],['annotation_review.tsv','注释审核表'],['gene_score_report.tsv','基因集评分报告'],
     ['differential_expression.tsv','差异表达表'],['pseudobulk_counts.tsv','pseudobulk 整数计数'],['pseudobulk_samples.tsv','pseudobulk 样本表'],
     ['differential_abundance.tsv','差异丰度表'],['abundance_samples.tsv','样本群计数表'],
-    ['enrichment.tsv','功能富集表'],['trajectory.tsv','扩散拟时间表'],['communication.tsv','配受体结果表']
+    ['enrichment.tsv','功能富集表'],['enrichment_audit.tsv','富集背景审计表'],['trajectory.tsv','扩散拟时间表'],['paga.tsv','PAGA 连接表'],['communication.tsv','配受体结果表']
   ];
   const link=(file,label)=>'<a class="btn" download href="'+e(resultURL(directory+file,true))+'">'+e(label)+'</a>';
   const files=names.filter(([name])=>outputs.has(absolute+name)).map(([name,label])=>link(name,'下载'+label));
@@ -207,9 +212,18 @@ async function showTaskIO(job){
   const dimensions=Number.isInteger(graph?.used_dimensions)&&Number.isInteger(graph.input_dimensions)
     ? '<p>本次建图使用 <code>'+e(graph.representation)+'</code> 的前 '+e(graph.used_dimensions)+' 维，输入共有 '+e(graph.input_dimensions)+' 维。</p>':'';
   const prefix=r.schema.endsWith('/legacy')?banner('历史作业按原始收据展示任务级输入和产物。'):r.state!=='succeeded'?banner('任务状态为 '+(jobLabels[r.state]||r.state)+'。当前可检查已登记的输入。'):dimensions;
+  const diagnosticText=typeof r.diagnostic==='object'?(r.diagnostic?.message||JSON.stringify(r.diagnostic)):r.diagnostic;
+  const diagnostic=diagnosticText?banner('任务诊断：'+diagnosticText,true):'';
+  const logs=(r.log_files||[]).map(file=>{
+    const name=file.path.replace(/\\/g,'/').split('/').at(-1);
+    return '<a class="btn" download href="'+e(resultURL('runs/'+job+'/'+name,true))+'">'+e(name)+'</a>';
+  }).join('');
+  const logBlock=logs?'<div class="actions">'+logs+'</div>':'';
+  const fingerprints=(r.input_files||[]).filter(file=>file.sha256).map(file=>'<div class="port-binding"><code>'+e(file.path)+'</code><br><small>'+e(humanSize(file.bytes))+' · SHA-256 '+e(file.sha256)+'</small></div>').join('');
+  const fingerprintBlock=fingerprints?'<details class="accordion"><summary>输入文件字节数与 SHA-256</summary>'+fingerprints+'</details>':'';
   const handoff=(r.state==='succeeded'&&r.action==='leiden'?'<p>逐条码分群保存在 H5AD 的 obs/leiden 中。可将分群和对象中已有的计数、样本字段及表示用于自选的下游分析。</p>':'')+taskDownloads(r,job);
   const partial=r.partial_outputs?.length?'<details class="accordion"><summary>已写入的中间文件（未验收）</summary>'+renderedBindings({files:r.partial_outputs})+'</details>':'';
-  const content=prefix+handoff+partial+(r.parent_job?'<p>父任务 <code>'+e(r.parent_job)+'</code></p>':'')+'<h3>任务输入</h3>'+renderedBindings(r.inputs)+'<details class="accordion"><summary>任务输出与完整文件清单</summary>'+renderedBindings(r.outputs)+'</details>'+r.modules.map(m=>'<details class="accordion"><summary>'+e(S.boot.blocks.find(x=>x.id===m.module)?.title||m.module)+(m.capture?' · '+e(m.capture):'')+'</summary>'+(m.engine?'<p class="hint">'+e(m.engine)+' · 接口 v'+e(m.version)+'</p>':'')+'<h4>输入</h4>'+renderedBindings(m.inputs)+'<h4>输出</h4>'+renderedBindings(m.outputs)+'<h4>运行参数</h4><pre class="preview-text">'+e(JSON.stringify(m.parameters,null,2))+'</pre>'+(m.observed&&Object.keys(m.observed).length?'<h4>实测指标</h4><pre class="preview-text">'+e(JSON.stringify(m.observed,null,2))+'</pre>':'')+'</details>').join('');
+  const content=prefix+diagnostic+logBlock+handoff+partial+(r.parent_job?'<p>父任务 <code>'+e(r.parent_job)+'</code></p>':'')+'<h3>任务输入</h3>'+renderedBindings(r.inputs)+fingerprintBlock+'<details class="accordion"><summary>任务输出与完整文件清单</summary>'+renderedBindings(r.outputs)+'</details>'+r.modules.map(m=>'<details class="accordion"><summary>'+e(S.boot.blocks.find(x=>x.id===m.module)?.title||m.module)+(m.capture?' · '+e(m.capture):'')+'</summary>'+(m.engine?'<p class="hint">'+e(m.engine)+' · 接口 v'+e(m.version)+'</p>':'')+'<h4>输入</h4>'+renderedBindings(m.inputs)+'<h4>输出</h4>'+renderedBindings(m.outputs)+'<h4>运行参数</h4><pre class="preview-text">'+e(JSON.stringify(m.parameters,null,2))+'</pre>'+(m.observed&&Object.keys(m.observed).length?'<h4>实测指标</h4><pre class="preview-text">'+e(JSON.stringify(m.observed,null,2))+'</pre>':'')+'</details>').join('');
   body.innerHTML=content;
 }
 async function handleWorkspaceAction(act,el){

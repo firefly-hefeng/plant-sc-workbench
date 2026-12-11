@@ -10,7 +10,7 @@ from . import run_plant_bench_v2 as base
 from .plant_bench import object_audit
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = ROOT/"validation"/"general-workbench"
+WORK = Path(os.environ.get("PLANT_GENERAL_WORK", ROOT/"validation"/"general-workbench"))
 HOST = os.environ.get("PLANT_GENERAL_URL", "http://127.0.0.1:8895")
 base.WORK = WORK
 base.common.WORK = WORK
@@ -29,12 +29,13 @@ def submit_single(project, action, params, external):
 
 
 def main():
-    WORK.mkdir(parents=True, exist_ok=True)
+    from .attempt import prepare_attempt
+    WORK = prepare_attempt(WORK)
     project = base.common.api("/api/projects", {"name":"General workbench · snRNA and stable IDs", "path":""})["id"]
     library = {"id":"flower", "kind":"matrix", "path":str(EXAMPLE), "sample":"flower",
                "condition":"control", "batch":"flower1", "species":"Arabidopsis thaliana", "organ":"root"}
     params = {"min_counts":1, "min_genes":1, "doublet_mode":"report", "integration":"none", "threads":4,
-              "reference":"ath-tair10-62"}
+              "seed":42, "selected_resolution":0.5, "reference":"ath-tair10-62"}
     spec = {"project":project, "action":"analysis", "libraries":[library], "reference":params["reference"],
             "params":params, "modality":"snRNA"}
     plan = base.common.api("/api/recipe", spec)
@@ -98,7 +99,11 @@ def main():
                          "gmt":{"path":str(gmt), "sha256":base.common.file_sha256(gmt)},
                          "lr_pairs":{"path":str(lr), "sha256":base.common.file_sha256(lr)}},
               "code":{"commit":subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                      "runner_sha256":base.common.file_sha256(ROOT/"benchmarks/run_general_workbench.py")}}
+                      "dirty":bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
+                      "scorer_sha256":base.common.file_sha256(ROOT/"benchmarks/plant_bench.py"),
+                      "runner_sha256":base.common.file_sha256(ROOT/"benchmarks/run_general_workbench.py"),
+                      "runner_dependencies_sha256":{name:base.common.file_sha256(ROOT/"benchmarks"/name) for name in
+                          ("run_plant_bench.py", "run_plant_bench_v2.py")}}}
     (WORK/"results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({"results":str(WORK/"results.json"), "engineering":engineering, "modality":modality}, ensure_ascii=False))
 

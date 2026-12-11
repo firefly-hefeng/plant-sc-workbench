@@ -58,7 +58,7 @@ function openFlow(id){
 }
 function openTool(action){
   if(action!=='joint'&&!toolsInCatalog().some(t=>t.action===action))return;
-  if(S.tool!==action)leaveSourceView();
+  if(S.tool!==action){leaveSourceView();delete S.draft.params.groupby}
   S.tool=action;S.step=action==='joint'?jointStage():inputStageFor(action);S.preview=null;++nextQC;
   dock.left='stage';dock.right='jobs';dock.focus='';visual.job='';visual.plot='';visual.pinned=false;
   go('work');

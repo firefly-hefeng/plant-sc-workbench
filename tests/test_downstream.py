@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
-from backend.downstream import run_downstream
+from backend.downstream import _bh, run_downstream
 
 
 class DownstreamTests(TestCase):
@@ -45,7 +45,7 @@ class DownstreamTests(TestCase):
         self.lr.write_text("ligand\treceptor\nG0\tG1\nG2\tG3\n", encoding="utf-8")
 
     def run_module(self, action, **params):
-        out = self.root/action
+        out = self.root/params.pop("out_name", action)
         out.mkdir()
         cfg = {**self.cfg, **params}
         parent = params.get("parent", action)
@@ -91,6 +91,26 @@ class DownstreamTests(TestCase):
         self.assertEqual(enrichment.iloc[0].background_size, 12)
         self.assertIn("response", set(enrichment.gene_set))
 
+    def test_marker_enrichment_uses_detected_background(self):
+        matrix = self.obj.X.tolil(copy=True)
+        matrix[:, 11] = 0
+        self.obj.X = matrix.tocsr()
+        out, methods, outputs, warnings = self.run_module("markers")
+        frame = pd.read_csv(out/"markers.tsv", sep="\t")
+        silent = frame.index[(frame.group == "A") & (frame.names == "G11")][0]
+        frame.loc[silent, ["logfoldchanges", "pct_nz_group", "pct_nz_reference"]] = [5.0, 1.0, 0.0]
+        frame.to_csv(out/"markers.tsv", sep="\t", index=False)
+        with self.gmt.open("a", encoding="utf-8") as stream:
+            stream.write("silent\tnever detected\tG11\n")
+        out, methods, outputs, warnings = self.run_module("enrichment", parent="markers", group="A",
+                                                   gene_sets=str(self.gmt), min_set_size=1)
+        enrichment = pd.read_csv(out/"enrichment.tsv", sep="\t")
+        self.assertTrue((enrichment.background_size == 11).all())
+        self.assertNotIn("silent", set(enrichment.gene_set))
+        audit = pd.read_csv(out/"enrichment_audit.tsv", sep="\t")
+        self.assertEqual(audit.iloc[0].excluded_query_genes, 1)
+        self.assertEqual(audit.iloc[0].excluded_examples, "G11")
+
     def test_trajectory_and_communication(self):
         out, methods, outputs, warnings = self.run_module("trajectory", root_group="A", n_dcs=5)
         trajectory = pd.read_csv(out/"trajectory.tsv", sep="\t")
@@ -101,6 +121,14 @@ class DownstreamTests(TestCase):
         self.assertTrue(len(communication) > 0)
         self.assertTrue(communication.pvalue.between(0, 1).all())
         self.assertEqual(methods["permutations"], 20)
+
+    def test_root_cell_can_be_used_without_root_group(self):
+        out, methods, outputs, warnings = self.run_module("trajectory", root_cell="cell00", n_dcs=5)
+        self.assertEqual(methods["root_cell"], "cell00")
+        self.assertEqual(methods["root_method"], "root_cell")
+        self.assertEqual(methods["root_group"], "")
+        trajectory = pd.read_csv(out/"trajectory.tsv", sep="\t")
+        self.assertTrue(np.isfinite(trajectory.dpt_pseudotime).all())
 
     def test_missing_replicates_and_mismatched_resources_fail(self):
         obj = self.obj[self.obj.obs["sample"] == "s1"].copy()
@@ -114,3 +142,56 @@ class DownstreamTests(TestCase):
         self.obj.obs.loc[self.obj.obs["sample"] == "s3", "condition"] = "other"
         out, methods, outputs, warnings = self.run_module("pseudobulk", min_replicates=1)
         self.assertTrue(all(group["profiles"] == 3 for group in methods["groups"]))
+        sample_table = pd.read_csv(out/"pseudobulk_samples.tsv", sep="\t")
+        self.assertEqual(set(sample_table.condition), {"control", "treated"})
+        self.assertEqual(set(sample_table["sample"]), {"s1", "s2", "s4"})
+        out, methods, outputs, warnings = self.run_module("abundance", min_replicates=1)
+        self.assertEqual(methods["samples"], 3)
+        abundance_samples = pd.read_csv(out/"abundance_samples.tsv", sep="\t")
+        self.assertEqual(set(abundance_samples.condition), {"control", "treated"})
+        self.assertEqual(set(abundance_samples["sample"]), {"s1", "s2", "s4"})
+        result = pd.read_csv(out/"differential_abundance.tsv", sep="\t")
+        self.assertTrue((result.df == 1).all())
+
+    def test_capture_defaults_and_missing_design_values_are_rejected(self):
+        self.obj.obs["sample_from_capture"] = True
+        for action in ("pseudobulk", "abundance"):
+            with self.subTest(action=action):
+                with self.assertRaisesRegex(ValueError, "捕获|生物学重复"):
+                    self.run_module(action, out_name=action+"-capture")
+        self.obj.obs["sample_from_capture"] = False
+        self.obj.obs.loc[self.obj.obs["sample"] == "s1", "condition"] = "unspecified"
+        with self.assertRaisesRegex(ValueError, "占位符"):
+            self.run_module("abundance", out_name="abundance-missing-condition")
+        self.obj.obs.loc[self.obj.obs["sample"] == "s1", "condition"] = "control"
+        self.obj.obs.loc[self.obj.obs["sample"] == "s1", "sample"] = "未登记"
+        with self.assertRaisesRegex(ValueError, "独立生物样本未登记"):
+            self.run_module("pseudobulk", out_name="pseudobulk-missing-sample")
+
+    def test_pseudobulk_sample_table_excludes_unfitted_groups(self):
+        keep = ~((self.obj.obs["sample"] == "s1") & (self.obj.obs.cell_type == "B"))
+        self.obj = self.obj[keep].copy()
+        out, methods, outputs, warnings = self.run_module("pseudobulk")
+        result = pd.read_csv(out/"differential_expression.tsv", sep="\t")
+        self.assertEqual(set(result.group), {"A", "C"})
+        sample_table = pd.read_csv(out/"pseudobulk_samples.tsv", sep="\t")
+        self.assertEqual(set(sample_table.group), {"A", "C"})
+        self.assertEqual(len(sample_table), 8)
+
+    def test_expression_modules_reject_undeclared_raw_x(self):
+        del self.obj.uns["log1p"]
+        cases = (("markers", {}), ("score_genes", {"gene_sets": str(self.gmt), "min_set_size": 2}),
+                 ("communication", {"lr_pairs": str(self.lr), "n_perms": 2}))
+        for action, params in cases:
+            with self.subTest(action=action):
+                with self.assertRaisesRegex(ValueError, "对数表达"):
+                    self.run_module(action, out_name=action+"-raw-x", **params)
+
+    def test_bh_restores_original_order_ties_and_missing_values(self):
+        adjusted = _bh([0.04, 0.01, np.nan, 0.02])
+        np.testing.assert_allclose(adjusted[:2], [0.04, 0.03])
+        self.assertTrue(np.isnan(adjusted[2]))
+        self.assertEqual(adjusted[3], 0.03)
+        np.testing.assert_allclose(_bh([0.01, 0.01, 0.02]), [0.015, 0.015, 0.02])
+        np.testing.assert_allclose(_bh([0.001, 0.01, 0.02, 0.03, 0.04]),
+                                   [0.005, 0.025, 1/30, 0.0375, 0.04])

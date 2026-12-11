@@ -10,7 +10,7 @@ from . import run_plant_bench_v2 as base
 from .plant_bench import abundance_score, annotation_score, repeated_sample_score
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = ROOT/"validation"/"plant-bench-v3"
+WORK = Path(os.environ.get("PLANT_BENCH_V3_WORK", ROOT/"validation"/"plant-bench-v3"))
 HOST = os.environ.get("PLANT_BENCH_V3_URL", "http://127.0.0.1:8897")
 base.WORK = WORK
 base.common.WORK = WORK
@@ -26,7 +26,8 @@ def run_markers(project, parent, groupby, top_n):
 
 def main():
     protocol = json.loads((ROOT/"benchmarks/plant-bench-v3.json").read_text(encoding="utf-8"))
-    WORK.mkdir(parents=True, exist_ok=True)
+    from .attempt import prepare_attempt
+    WORK = prepare_attempt(WORK)
     (WORK/"protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
     defaults = protocol["defaults"]
     rice = base.run_structure("rice_case", protocol["rice_case"], defaults)
@@ -80,8 +81,12 @@ def main():
     result = {"schema":"plant-fullflow-bench-result/3", "protocol":"plant-bench-v3", "jobs":jobs,
               "scientific_report":report, "sources":sources, "engineering":engineering,
               "code":{"commit":subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                      "dirty":bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
+                      "protocol_sha256":base.common.file_sha256(ROOT/"benchmarks/plant-bench-v3.json"),
                       "scorer_sha256":base.common.file_sha256(ROOT/"benchmarks/plant_bench.py"),
-                      "runner_sha256":base.common.file_sha256(ROOT/"benchmarks/run_plant_bench_v3.py")}}
+                      "runner_sha256":base.common.file_sha256(ROOT/"benchmarks/run_plant_bench_v3.py"),
+                      "runner_dependencies_sha256":{name:base.common.file_sha256(ROOT/"benchmarks"/name) for name in
+                          ("run_plant_bench.py", "run_plant_bench_v2.py")}}}
     (WORK/"results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({"results":str(WORK/"results.json"), "engineering":engineering,
                       "rice":rice["historical_comparison"], "maize":maize["historical_comparison"],

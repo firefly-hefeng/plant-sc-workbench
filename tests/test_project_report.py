@@ -57,6 +57,10 @@ class ProjectReportTests(TestCase):
         self.assertEqual(manifest["schema"], "plant-scientific-report/1")
         self.assertEqual(manifest["figure_count"], 1)
         self.assertEqual(manifest["table_count"], 2)
+        expected = {f"runs/job1/results/{name}" for name in
+                    ("summary.json", "parameters.json", "execution-environment.json", "task-io.json")}
+        actual = {row["relative_path"] for row in manifest["jobs"][0]["artifacts"]}
+        self.assertTrue(expected.issubset(actual))
         output = __import__("io").BytesIO()
         write_export(output, prepare_export(self.store, "p1"))
         with ZipFile(output) as archive:
@@ -78,3 +82,36 @@ class ProjectReportTests(TestCase):
         path.write_text(path.read_text(encoding="utf-8")+"A\textra\t0.01\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "指纹不同"):
             write_report(self.store, {"project":"p1", "jobs":["job1"]})
+
+    def test_report_rejects_metadata_fingerprint_drift(self):
+        results = self.root/"runs"/"job1"/"results"
+        for name in ("summary.json", "parameters.json", "execution-environment.json", "task-io.json"):
+            with self.subTest(name=name):
+                path = results/name
+                original = path.read_bytes()
+                try:
+                    data = json.loads(original)
+                    data["drift"] = True
+                    path.write_text(json.dumps(data), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "指纹不同"):
+                        write_report(self.store, {"project":"p1", "jobs":["job1"]})
+                finally:
+                    path.write_bytes(original)
+
+    def test_report_keeps_legacy_task_io_fallback(self):
+        self.job["message"] = ""
+        results = self.root/"runs"/"job1"/"results"
+        write_json(self.root/"runs"/"job1"/"request.json",
+                   {"action":"analysis", "libraries":[], "params":{}, "reference":{"id":"none"}})
+        io_path = results/"task-io.json"
+        receipt_path = results/"receipt.json"
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        receipt["outputs"] = [row for row in receipt["outputs"] if Path(row["path"]) != io_path]
+        write_json(receipt_path, receipt)
+        io_path.unlink()
+
+        result = write_report(self.store, {"project":"p1", "jobs":["job1"]})
+        manifest = json.loads((self.root/result["manifest"]).read_text(encoding="utf-8"))
+        artifacts = {row["relative_path"] for row in manifest["jobs"][0]["artifacts"]}
+        self.assertNotIn("runs/job1/results/task-io.json", artifacts)
+        self.assertEqual((result["figures"], result["tables"]), (1, 2))

@@ -23,7 +23,7 @@ function reportFormHTML(){
 function reportGeneratedHTML(){
   const result=reportState.generated;
   if(!result)return '<section class="report-panel report-guide"><h2>交付内容</h2><ul><li>带图号、图注和替代文本的学术图表</li><li>带表号和截断说明的结果表预览</li><li>实际参数、执行环境、科学警告与完整来源指纹</li><li>可离线打开的单文件 HTML；整页打开后可打印为 PDF</li></ul><p class="hint">SVG 和完整数据表继续从原任务下载；报告自动进入完整项目 ZIP。</p></section>';
-  return '<section class="report-panel report-ready"><h2>报告已生成</h2>'+summary([['任务数',result.jobs],['图数',result.figures],['表数',result.tables],['文件大小',humanSize(result.bytes)],['SHA-256',result.sha256]])+
+  return '<section class="report-panel report-ready"><h2>报告已生成</h2>'+summary([['任务数',result.jobs],['任务 ID',(result.selectedJobs||[]).join(', ')],['图数',result.figures],['表数',result.tables],['文件大小',humanSize(result.bytes)],['SHA-256',result.sha256]])+
     '<p class="mono break">'+e(result.path)+'</p><div class="actions"><a class="btn primary" download href="'+e(resultURL(result.path,true))+'">'+icon('install')+'下载自包含 HTML</a><a class="btn" href="'+e(resultURL(result.manifest,true))+'" download>'+icon('file')+'manifest.json</a></div><p class="hint">整页打开报告后可使用浏览器“打印 → 另存为 PDF”。</p><div id="reportPreview" class="file-reader"></div></section>';
 }
 function renderReport(){
@@ -45,15 +45,18 @@ async function generateReport(event){
   reportState.busy=true;reportState.generated=null;renderReport();
   try{
     const result=await api('/api/project-report',{project:S.project.id,jobs:[...reportState.selected],title:reportState.title,note:reportState.note});
-    reportState.generated=result;toast('科研报告已生成');
+    reportState.generated={...result,selectedJobs:[...reportState.selected]};toast('科研报告已生成');
   }catch(err){reportState.error=err.message;toast(err.message,true)}
   finally{reportState.busy=false;renderReport()}
 }
 document.addEventListener('change',event=>{
-  if(event.target.id==='reportTitle')reportState.title=event.target.value;
-  if(event.target.id==='reportNote')reportState.note=event.target.value;
+  let changed=false;
+  if(event.target.id==='reportTitle'){reportState.title=event.target.value;changed=true}
+  if(event.target.id==='reportNote'){reportState.note=event.target.value;changed=true}
   if(event.target.matches('[data-report-job]')){
     if(event.target.checked)reportState.selected.add(event.target.dataset.reportJob);
     else reportState.selected.delete(event.target.dataset.reportJob);
+    changed=true;
   }
+  if(changed&&reportState.generated){reportState.generated=null;renderReport()}
 });

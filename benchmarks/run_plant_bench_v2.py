@@ -12,7 +12,7 @@ from .plant_bench import (abundance_score, annotation_score, enrichment_score, m
                           marker_score, object_audit, repeated_sample_score, structure_errors, structure_score)
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = ROOT/"validation"/"plant-bench-v2"
+WORK = Path(os.environ.get("PLANT_BENCH_V2_WORK", ROOT/"validation"/"plant-bench-v2"))
 HOST = os.environ.get("PLANT_BENCH_V2_URL", "http://127.0.0.1:8898")
 common.WORK = WORK
 common.HOST = HOST
@@ -29,7 +29,7 @@ def read_summary(project, job):
 def run_structure(key_name, case, defaults):
     matrix, libraries = common.prepare(case)
     params = {key:defaults[key] for key in ("min_counts", "min_genes", "doublet_mode", "ambient_mode", "integration", "threads")}
-    params["reference"] = case["reference"]
+    params.update(seed=defaults["seed"], selected_resolution=defaults["resolution"], reference=case["reference"])
     project = common.api("/api/projects", {"name":case["id"]+" · Bench v2", "path":""})["id"]
     analysis = common.submit(project, "analysis", params, libraries=libraries)
     key = pd.read_csv(ROOT/case["author_key"], sep="\t", dtype=str).set_index("cell")
@@ -113,15 +113,19 @@ def finalize_result(jobs, protocol):
                                           "all_passed":technical_score["all_passed"], "historical_mex_check":historical_mex},
               "engineering":engineering,
               "code":{"commit":subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                      "dirty":bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
+                      "protocol_sha256":common.file_sha256(ROOT/"benchmarks/plant-bench-v2.json"),
                       "scorer_sha256":common.file_sha256(ROOT/"benchmarks/plant_bench.py"),
-                      "runner_sha256":common.file_sha256(ROOT/"benchmarks/run_plant_bench_v2.py")}}
+                      "runner_sha256":common.file_sha256(ROOT/"benchmarks/run_plant_bench_v2.py"),
+                      "runner_dependencies_sha256":{"run_plant_bench.py":common.file_sha256(ROOT/"benchmarks/run_plant_bench.py")}}}
     (WORK/"results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return result
 
 
 def main():
     protocol = json.loads((ROOT/"benchmarks/plant-bench-v2.json").read_text(encoding="utf-8"))
-    WORK.mkdir(parents=True, exist_ok=True)
+    from .attempt import prepare_attempt
+    WORK = prepare_attempt(WORK)
     (WORK/"protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
     defaults = protocol["defaults"]
     jobs = {"modality":run_structure("modality_case", protocol["modality_case"], defaults)}

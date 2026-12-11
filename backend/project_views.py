@@ -40,6 +40,7 @@ def task_io(store, project, job):
             data["partial_outputs"]=[artifact(p) for folder in (base/"results",base/"intermediate")
                                      if folder.is_dir() for p in sorted(folder.rglob("*")) if p.is_file() and p.suffix!=".tmp"]
         data["diagnostic"]=row["message"]
+    data["log_files"]=[artifact(path) for path in (base/"run.log", base/"error.json") if path.is_file()]
     return {**data,"project":project,"job":job,"state":row["state"],"project_path":str(root)}
 
 

@@ -77,6 +77,12 @@ function folderPath(v){return String(v||'').replace(/\\/g,'/').split('/').filter
 function lastName(v){return folderPath(v).split('/').filter(Boolean).at(-1)||'文件'}
 function displayProject(){return S.project?.name || '尚未选择项目'}
 function activeJobs(){return S.jobs.filter(j=>['queued','running'].includes(j.state||j.status))}
+function projectExportControl(){
+  if(!S.project)return '';
+  const active=activeJobs();
+  if(active.length)return '<span class="hint" role="status">完整项目导出需等待 '+active.length+' 个任务结束：'+e(active.map(j=>j.id).join(', '))+'</span>';
+  return '<a class="btn" download href="'+e(query('/api/project-export',{project:S.project.id}))+'">'+icon('install')+'导出完整项目</a>';
+}
 function summary(rows){return '<dl class="summary">'+rows.map(([k,v])=>'<div><dt>'+e(k)+'</dt><dd>'+e(v)+'</dd></div>').join('')+'</dl>'}
 function banner(msg,warn=false){return '<div class="banner'+(warn?' warn':'')+'">'+e(msg)+'</div>'}
 function humanSize(v){if(v===undefined || v===null || v==='')return '—';let n=Number(v);if(!Number.isFinite(n))return '—';for(const unit of ['B','KB','MB','GB','TB']){if(Math.abs(n)<1024||unit==='TB')return (n<10&&unit!=='B'?n.toFixed(1):Math.round(n))+' '+unit;n/=1024}}
@@ -94,7 +100,13 @@ function selectedReference(action=S.tool){
 function refOf(id=selectedReference()){
   return (S.boot.references||[]).find(v=>v.id===id)||(S.boot.reference_assets?.genome_candidates||[]).find(v=>v.id===id)
 }
-function param(key,fallback){return S.draft.params[key]??S.boot.defaults?.[key]??fallback??''}
+function param(key,fallback){
+  if(key==='groupby'){
+    const toolDefault=['pseudobulk','abundance','trajectory','communication'].includes(S.tool)?'cell_type':'leiden';
+    return S.draft.params[key]??S.boot.defaults?.[key]??toolDefault;
+  }
+  return S.draft.params[key]??S.boot.defaults?.[key]??fallback??'';
+}
 function options(items,sel){return items.map(x=>{const [val,label]=Array.isArray(x)?x:[x,x];return '<option value="'+e(val)+'" '+(String(val)===String(sel)?'selected':'')+'>'+e(label)+'</option>'}).join('')}
 function field(label,key,type,def,extras={}){
   const v=param(key,def), help=extras.help?'<span class="hint">'+e(extras.help)+'</span>':'';

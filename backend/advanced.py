@@ -151,6 +151,8 @@ def select_features(obj, cfg, layer):
 @block("pca")
 def build_representation(obj, cfg, out, selected, warnings):
     import scanpy as sc
+    if "log1p" not in obj.uns:
+        raise ValueError("PCA 需要已归一化的对数表达 X 及其 uns/log1p 元数据，请先完成归一化")
     components = min(cfg["n_pcs"], obj.n_obs-1, int(selected.sum())-1)
     if components < 2:
         raise ValueError("可用变异基因不足，请调整 HVG 参数")

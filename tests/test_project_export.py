@@ -55,3 +55,34 @@ class ProjectExportTests(TestCase):
         self.job["state"] = "running"
         with self.assertRaisesRegex(ValueError,"等待项目任务结束"):
             prepare_export(self.store,"p1")
+
+    def test_export_verifies_signed_outputs_and_preserves_failed_job_files(self):
+        from backend.run_evidence import file_id
+
+        path = self.root/"runs"/"job1"/"results"/"code"/"worker.py"
+        receipt_path = self.root/"runs"/"job1"/"results"/"receipt.json"
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        receipt["outputs"] = [file_id(path)]
+        receipt_path.write_text(json.dumps(receipt),encoding="utf-8")
+        original = path.read_bytes()
+
+        output = BytesIO()
+        write_export(output,prepare_export(self.store,"p1"))
+        with ZipFile(output) as archive:
+            self.assertEqual(archive.read("runs/job1/results/code/worker.py"),original)
+
+        drifted = original+b"# drift\n"
+        path.write_bytes(drifted)
+        with self.assertRaisesRegex(ValueError,"字节数或 SHA-256 不符"):
+            prepare_export(self.store,"p1")
+
+        path.unlink()
+        with self.assertRaisesRegex(ValueError,"签收输出不存在"):
+            prepare_export(self.store,"p1")
+
+        path.write_bytes(drifted)
+        self.job["state"] = "failed"
+        output = BytesIO()
+        write_export(output,prepare_export(self.store,"p1"))
+        with ZipFile(output) as archive:
+            self.assertEqual(archive.read("runs/job1/results/code/worker.py"),drifted)

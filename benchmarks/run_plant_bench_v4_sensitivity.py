@@ -11,7 +11,7 @@ from . import run_plant_bench_v2 as base
 from .plant_bench import marker_diagnostics, marker_score, object_audit, partition_stability
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = ROOT/"validation"/"plant-bench-v4-sensitivity"
+WORK = Path(os.environ.get("PLANT_BENCH_SENSITIVITY_WORK", ROOT/"validation"/"plant-bench-v4-sensitivity"))
 HOST = os.environ.get("PLANT_BENCH_SENSITIVITY_URL", "http://127.0.0.1:8899")
 base.WORK = WORK
 base.common.WORK = WORK
@@ -19,16 +19,8 @@ base.common.HOST = HOST
 
 
 def prepare_soy(case):
-    import shutil
-    source = Path(case["matrix"])
-    destination = WORK/"inputs"/"soybean-nodule2"
-    destination.mkdir(parents=True, exist_ok=True)
-    for name in ("matrix.mtx.gz", "features.tsv.gz", "barcodes.tsv.gz"):
-        original = source/("GSM7065811_Nodule_sample2_"+name)
-        target = destination/name
-        if not target.exists():
-            shutil.copyfile(original, target)
-    return destination
+    from .mex_evidence import stage_soybean_mex
+    return stage_soybean_mex(case["matrix"], WORK/"inputs"/"soybean-nodule2")
 
 
 def panel_evidence(rows):
@@ -53,7 +45,8 @@ def run_arm(case, name, settings, protocol):
                "species":case["species"], "organ":case["organ"]}
     params = {"min_counts":settings["min_counts"], "min_genes":settings["min_genes"],
               "doublet_mode":"report", "ambient_mode":"off", "integration":"none", "threads":4,
-              "cell_calling":"emptydrops", "seed":42, "reference":case["reference"]}
+              "cell_calling":"emptydrops", "seed":42, "selected_resolution":protocol["selected_resolution"],
+              "reference":case["reference"]}
     project = base.common.api("/api/projects", {"name":f"Soybean sensitivity · {name}", "path":""})["id"]
     analysis = base.common.submit(project, "analysis", params, libraries=[library])
     marker = base.common.submit(project, "markers", {"groupby":"leiden", "marker_top_n":50}, parent=analysis["id"])
@@ -89,9 +82,13 @@ def run_arm(case, name, settings, protocol):
 
 def main():
     protocol = json.loads((ROOT/"benchmarks/plant-bench-v4-sensitivity.json").read_text(encoding="utf-8"))
-    WORK.mkdir(parents=True, exist_ok=True)
+    from .attempt import prepare_attempt
+    WORK = prepare_attempt(WORK)
     (WORK/"protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
     case = protocol["soy_case"]
+    from .mex_evidence import audit_soybean_mex, mex_provenance
+    soy_path = prepare_soy(case)
+    input_audit = audit_soybean_mex(soy_path, case)
     baseline = run_arm(case, "baseline", protocol["baseline"], protocol)
     candidate = run_arm(case, "candidate", protocol["candidate"], protocol)
     stable_improved = candidate["stability"]["median_ari"] > baseline["stability"]["median_ari"]
@@ -121,12 +118,17 @@ def main():
     result = {"schema":"plant-sensitivity-result/1", "protocol":"plant-bench-v4-sensitivity",
               "jobs":{"baseline":baseline, "candidate":candidate}, "comparison":comparison, "engineering":engineering,
               "sources":{"matrix":{"path":case["matrix"], "sha256":base.common.file_sha256(ROOT/case["matrix"]/"GSM7065811_Nodule_sample2_matrix.mtx.gz")},
+                         "mex_files":mex_provenance(case["matrix"], soy_path), "input_audit":input_audit,
                          "marker_panel":{"path":case["marker_panel_refseq"], "sha256":base.common.file_sha256(ROOT/case["marker_panel_refseq"])},
                          "v4_results":{"path":"validation/plant-bench-v4/results.json",
                                        "sha256":base.common.file_sha256(ROOT/"validation/plant-bench-v4/results.json")}},
               "code":{"commit":subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                      "dirty":bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
+                      "protocol_sha256":base.common.file_sha256(ROOT/"benchmarks/plant-bench-v4-sensitivity.json"),
                       "scorer_sha256":base.common.file_sha256(ROOT/"benchmarks/plant_bench.py"),
-                      "runner_sha256":base.common.file_sha256(ROOT/"benchmarks/run_plant_bench_v4_sensitivity.py")}}
+                      "runner_sha256":base.common.file_sha256(ROOT/"benchmarks/run_plant_bench_v4_sensitivity.py"),
+                      "runner_dependencies_sha256":{name:base.common.file_sha256(ROOT/"benchmarks"/name) for name in
+                          ("run_plant_bench.py", "run_plant_bench_v2.py", "mex_evidence.py")}}}
     (WORK/"results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({"results":str(WORK/"results.json"), "comparison":comparison, "engineering":engineering}, ensure_ascii=False))
 

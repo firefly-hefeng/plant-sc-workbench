@@ -12,7 +12,7 @@ from . import run_plant_bench_v2 as base
 from .plant_bench import integration_score, marker_diagnostics, marker_score, object_audit
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = ROOT/"validation"/"plant-bench-v4"
+WORK = Path(os.environ.get("PLANT_BENCH_V4_WORK", ROOT/"validation"/"plant-bench-v4"))
 HOST = os.environ.get("PLANT_BENCH_V4_URL", "http://127.0.0.1:8897")
 base.WORK = WORK
 base.common.WORK = WORK
@@ -30,35 +30,28 @@ def prepare_denyer(case):
         if not positions:
             raise ValueError(f"Denyer 缺少捕获 {batch}")
         part = frame.iloc[:, positions]
-        obs = pd.DataFrame({"capture":batch, "sample":batch, "condition":case["condition"],
+        obs = pd.DataFrame({"capture":batch, "sample":case["condition"], "condition":case["condition"],
                             "batch":batch, "modality":case["modality"]}, index=part.columns)
         obj = ad.AnnData(sparse.csr_matrix(part.to_numpy().T), obs=obs, var=pd.DataFrame(index=part.index))
         path = WORK/"inputs"/"denyer-wt"/(batch+".h5ad")
         path.parent.mkdir(parents=True, exist_ok=True)
         obj.write_h5ad(path, compression="gzip")
-        libraries.append({"id":batch, "kind":"matrix", "path":str(path), "sample":batch,
+        libraries.append({"id":batch, "kind":"matrix", "path":str(path), "sample":case["condition"],
                           "condition":case["condition"], "batch":batch, "modality":case["modality"],
                           "species":case["species"], "organ":case["organ"]})
     return libraries
 
 
 def prepare_soy(case):
-    import shutil
-
-    source = Path(case["matrix"])
-    destination = WORK/"inputs"/"soybean-nodule2"
-    destination.mkdir(parents=True, exist_ok=True)
-    for name in ("matrix.mtx.gz", "features.tsv.gz", "barcodes.tsv.gz"):
-        original = source/("GSM7065811_Nodule_sample2_"+name)
-        target = destination/name
-        if not target.exists():
-            shutil.copyfile(original, target)
-    return destination
+    from .mex_evidence import stage_soybean_mex
+    return stage_soybean_mex(case["matrix"], WORK/"inputs"/"soybean-nodule2")
 
 
-def run_analysis(case, libraries, integration, project_name, *, project=None, ambient_mode=None):
+def run_analysis(case, libraries, integration, project_name, *, project=None, ambient_mode=None, defaults=None):
+    defaults = defaults or json.loads((ROOT/"benchmarks/plant-bench-v4.json").read_text(encoding="utf-8"))["defaults"]
     params = {"min_counts":1, "min_genes":1, "doublet_mode":"report", "ambient_mode":"off", "integration":integration,
-              "threads":4, "reference":case["reference"]}
+              "threads":4, "seed":defaults["seed"], "selected_resolution":defaults["resolution"],
+              "reference":case["reference"]}
     if case["id"] == "soybean-nodule2":
         params.update(cell_calling="emptydrops", ambient_mode="soupx")
     if ambient_mode is not None:
@@ -71,10 +64,13 @@ def run_analysis(case, libraries, integration, project_name, *, project=None, am
 
 def main():
     protocol = json.loads((ROOT/"benchmarks/plant-bench-v4.json").read_text(encoding="utf-8"))
-    WORK.mkdir(parents=True, exist_ok=True)
+    from .attempt import prepare_attempt
+    WORK = prepare_attempt(WORK)
     (WORK/"protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
     soy = protocol["soy_case"]
     soy_path = str(prepare_soy(soy))
+    from .mex_evidence import audit_soybean_mex, mex_provenance
+    soy_input_audit = audit_soybean_mex(soy_path, soy)
     soy_lib = {"id":"nodule2", "kind":"matrix", "path":soy_path, "raw_path":soy_path,
                "sample":"nodule2", "condition":"nodule", "batch":"nodule2", "modality":soy["modality"],
                "species":soy["species"], "organ":soy["organ"]}
@@ -146,14 +142,19 @@ def main():
                    "nonterminal":sum(row["state"] not in ("succeeded", "failed") for row in all_jobs),
                    "missing_tasks":planned-len(all_jobs), "missing_files":missing}
     sources = {"soy": {"matrix":{"path":soy["matrix"], "sha256":base.common.file_sha256(ROOT/soy["matrix"]/"GSM7065811_Nodule_sample2_matrix.mtx.gz")},
+                       "mex_files":mex_provenance(soy["matrix"], soy_path), "input_audit":soy_input_audit,
                        "marker_panel":{"path":soy["marker_panel"], "sha256":base.common.file_sha256(ROOT/soy["marker_panel"])},
                        "marker_panel_refseq":{"path":soy["marker_panel_refseq"], "sha256":base.common.file_sha256(ROOT/soy["marker_panel_refseq"])}},
                "denyer": {"matrix":{"path":denyer["matrix"], "sha256":base.common.file_sha256(ROOT/denyer["matrix"])}}}
     result = {"schema":"plant-fullflow-bench-result/4", "protocol":"plant-bench-v4", "jobs":jobs,
               "scientific_report":{"soy":soy_report, "denyer":denyer_report}, "sources":sources, "engineering":engineering,
               "code":{"commit":subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                      "dirty":bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
+                      "protocol_sha256":base.common.file_sha256(ROOT/"benchmarks/plant-bench-v4.json"),
                       "scorer_sha256":base.common.file_sha256(ROOT/"benchmarks/plant_bench.py"),
-                      "runner_sha256":base.common.file_sha256(ROOT/"benchmarks/run_plant_bench_v4.py")}}
+                      "runner_sha256":base.common.file_sha256(ROOT/"benchmarks/run_plant_bench_v4.py"),
+                      "runner_dependencies_sha256":{name:base.common.file_sha256(ROOT/"benchmarks"/name) for name in
+                          ("run_plant_bench.py", "run_plant_bench_v2.py", "mex_evidence.py")}}}
     (WORK/"results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({"results":str(WORK/"results.json"), "engineering":engineering,
                       "denyer_integration":jobs["denyer"]["harmony_integration"],

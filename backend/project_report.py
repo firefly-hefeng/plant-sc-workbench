@@ -110,11 +110,31 @@ def write_report(store, payload):
             raise ValueError(f"任务 {job_id} 缺少签收记录")
         receipt = read_json(receipt_path)
         signed = _receipt_map(receipt)
-        summary = read_json(results/"summary.json") if (results/"summary.json").is_file() else {}
-        parameters = read_json(results/"parameters.json") if (results/"parameters.json").is_file() else read_json(base/"request.json")
-        environment = read_json(results/"execution-environment.json") if (results/"execution-environment.json").is_file() else {}
-        io_data = project_views.task_io(store, project_id, job_id)
         artifacts = []
+        summary_path = results/"summary.json"
+        if summary_path.is_file():
+            artifacts.append(_artifact(summary_path, root, signed))
+            summary = read_json(summary_path)
+        else:
+            summary = {}
+        parameters_path = results/"parameters.json"
+        if parameters_path.is_file():
+            artifacts.append(_artifact(parameters_path, root, signed))
+            parameters = read_json(parameters_path)
+        else:
+            parameters = read_json(base/"request.json")
+        environment_path = results/"execution-environment.json"
+        if environment_path.is_file():
+            artifacts.append(_artifact(environment_path, root, signed))
+            environment = read_json(environment_path)
+        else:
+            environment = {}
+        io_path = results/"task-io.json"
+        if io_path.is_file():
+            artifacts.append(_artifact(io_path, root, signed))
+            io_data = read_json(io_path)
+        else:
+            io_data = project_views.task_io(store, project_id, job_id)
         for item in project_views.plots(store, project_id, job_id)["items"]:
             if item["kind"] != "image":
                 continue

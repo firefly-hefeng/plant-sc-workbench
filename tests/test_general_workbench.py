@@ -31,6 +31,7 @@ class GeneralWorkbenchTests(unittest.TestCase):
                          obs=pd.DataFrame(index=["c1", "c2", "c3", "c4"]),
                          var=pd.DataFrame({"gene_ids":["G1", "G2", "G3"], "feature_types":["Gene Expression"]*3},
                                           index=["SymbolA", "SymbolB", "SymbolC"]))
+        obj.uns["log1p"] = {"base": None}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root/"double-ids.h5ad"
@@ -57,6 +58,7 @@ class GeneralWorkbenchTests(unittest.TestCase):
 
     def test_gene_score_name_collision_is_rejected(self):
         obj = ad.AnnData(np.ones((3, 3)), var=pd.DataFrame(index=["G1", "G2", "G3"]))
+        obj.uns["log1p"] = {"base": None}
         with tempfile.TemporaryDirectory() as directory:
             gmt = Path(directory)/"sets.gmt"
             gmt.write_text("root:development\tA\tG1\tG2\nroot development\tB\tG2\tG3\n", encoding="utf-8")

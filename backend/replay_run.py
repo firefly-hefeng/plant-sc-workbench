@@ -17,6 +17,111 @@ def matches(file,digest):
     with file.open("rb") as stream:
         return hashlib.file_digest(stream,"sha256").hexdigest()==digest
 
+def output_location(record,results):
+    """Map a receipt output to a stable results/intermediate key and its local file."""
+    recorded=Path(record["path"])
+    bases=((results,"results"),(results.parent/"intermediate","intermediate"))
+    for base,label in bases:
+        try:
+            relative=recorded.resolve().relative_to(base.resolve())
+            return f"{label}/{relative.as_posix()}",base/relative
+        except ValueError:
+            pass
+    # A results directory may have been copied away from its recorded location.
+    parts=recorded.parts
+    for label in ("results","intermediate"):
+        if label in parts:
+            index=len(parts)-1-parts[::-1].index(label)
+            relative=Path(*parts[index+1:])
+            base=results if label=="results" else results.parent/"intermediate"
+            return f"{label}/{relative.as_posix()}",base/relative
+    raise ValueError("无法定位签收产物："+str(recorded))
+
+
+def output_inventory(results):
+    inventory={}
+    for record in read(results/"receipt.json").get("outputs",[]):
+        key,path=output_location(record,results)
+        if key in inventory:
+            raise ValueError("签收产物路径重复："+key)
+        inventory[key]=path
+    return inventory
+
+
+def output_identity(path):
+    if path is None or not path.is_file():
+        return {"bytes":None,"sha256":None}
+    with path.open("rb") as stream:
+        digest=hashlib.file_digest(stream,"sha256").hexdigest()
+    return {"bytes":path.stat().st_size,"sha256":digest}
+
+
+def core_scientific_output(key):
+    return key.lower().endswith((".tsv",".csv",".tsv.gz",".csv.gz",".h5ad",".png"))
+
+
+def compare_replay(original,replay):
+    """Compare receipt-listed outputs and write a report beside the replay results."""
+    original=Path(original).resolve()
+    replay=Path(replay).resolve()
+    originals=output_inventory(original)
+    replays=output_inventory(replay/"results")
+    artifacts=[]
+    for key in sorted(set(originals)|set(replays)):
+        original_path=originals.get(key)
+        replay_path=replays.get(key)
+        original_id=output_identity(original_path)
+        replay_id=output_identity(replay_path)
+        core=core_scientific_output(key)
+        if original_path is None:
+            conclusion="missing_original"
+        elif replay_path is None:
+            conclusion="missing_replay"
+        elif original_id["sha256"] is None:
+            conclusion="original_file_missing"
+        elif replay_id["sha256"] is None:
+            conclusion="replay_file_missing"
+        elif original_id==replay_id:
+            conclusion="byte_identical"
+        elif key.lower().endswith(".svg"):
+            conclusion="nondeterministic_metadata_or_ids"
+        else:
+            conclusion="byte_different"
+        artifacts.append({
+            "artifact":key,
+            "original_path":str(original_path) if original_path is not None else None,
+            "replay_path":str(replay_path) if replay_path is not None else None,
+            "original_bytes":original_id["bytes"],
+            "replay_bytes":replay_id["bytes"],
+            "original_sha256":original_id["sha256"],
+            "replay_sha256":replay_id["sha256"],
+            "comparison_method":"bytes_and_sha256",
+            "core_scientific_output":core,
+            "conclusion":conclusion,
+        })
+    core=[row for row in artifacts if row["core_scientific_output"]]
+    report={
+        "schema":"plant-replay-comparison/1",
+        "original_receipt":str(original/"receipt.json"),
+        "replay_receipt":str(replay/"results"/"receipt.json"),
+        "comparison_scope":"receipt.outputs; receipts and this report are listed under uncompared",
+        "core_scientific_outputs_identical":all(row["conclusion"]=="byte_identical" for row in core) if core else None,
+        "all_outputs_byte_identical":bool(artifacts) and all(row["conclusion"]=="byte_identical" for row in artifacts),
+        "core_scientific_output_count":len(core),
+        "artifact_count":len(artifacts),
+        "artifacts":artifacts,
+        "uncompared":[
+            {"artifact":"results/receipt.json","original_path":str(original/"receipt.json"),
+             "replay_path":str(replay/"results"/"receipt.json"),"reason":"run-specific timestamps and paths"},
+            {"artifact":"replay-comparison.json","original_path":None,
+             "replay_path":str(replay/"replay-comparison.json"),"reason":"comparison report generated after replay"},
+        ],
+        "svg_note":"SVG byte differences are reported as nondeterministic_metadata_or_ids; scientific equivalence is not inferred.",
+    }
+    (replay/"replay-comparison.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    return report
+
+
 def code_path(root,filename):
     return root/("resources/r" if filename.suffix==".R" else "backend")/filename.name
 
@@ -82,4 +187,5 @@ def main():
     limits=read(here/"execution-environment.json").get("threads",{})
     target_env.update({k:v for k,v in limits.items() if v})
     subprocess.run([sys.executable,"-m","backend.worker",str(dest)],cwd=execution_root,env=target_env,check=True)
+    compare_replay(here,dest)
 if __name__=="__main__":main()

@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
+from .run_evidence import file_id
 from .storage import read_json, timestamp
 
 EXPORT_README = "WORKBENCH-EXPORT-README.md"
@@ -67,6 +68,24 @@ def _methods(project, jobs, root):
     return "\n".join(lines).encode("utf-8")
 
 
+def _verify_successful_outputs(root, jobs):
+    for job in jobs:
+        if job["state"] != "succeeded":
+            continue
+        output = job.get("output") or f"runs/{job['id']}/results"
+        receipt_path = root/output/"receipt.json"
+        if not receipt_path.is_file():
+            continue
+        receipt = read_json(receipt_path)
+        for record in receipt.get("outputs", []):
+            path = Path(record["path"]).resolve()
+            if not path.is_file():
+                raise ValueError(f"任务 {job['id']} 的签收输出不存在：{path}")
+            actual = file_id(path)
+            if actual["bytes"] != record.get("bytes") or actual["sha256"] != record.get("sha256"):
+                raise ValueError(f"任务 {job['id']} 的签收输出字节数或 SHA-256 不符：{path}")
+
+
 def prepare_export(store, project_id):
     project = store.project(project_id)
     jobs = store.jobs(project_id)
@@ -74,6 +93,7 @@ def prepare_export(store, project_id):
     if active:
         raise ValueError("请等待项目任务结束后再导出完整项目。运行中任务：" + "、".join(active))
     root = Path(project["path"]).resolve()
+    _verify_successful_outputs(root, jobs)
     files = []
     for path in sorted(root.rglob("*")):
         if any(part.startswith(".") for part in path.relative_to(root).parts) or path.is_symlink():

@@ -152,12 +152,20 @@ class CaptureAndAnnotationTests(unittest.TestCase):
     def test_missing_condition_keeps_native_representation(self):
         from backend.advanced import build_representation
         obj=ad.AnnData(np.random.default_rng(3).normal(size=(120,8)).astype(np.float32))
+        obj.uns["log1p"]={"base":None}
         obj.obs["batch"]=["a"]*60+["b"]*60
         obj.obs["condition"]="unspecified"
         obj.var["highly_variable"]=True
         rep,_,diagnosis=build_representation(obj,parameters({"integration":"harmony"}),self.root,
                                             obj.var.highly_variable.to_numpy(),[])
         self.assertEqual((rep,diagnosis["status"]),("X_pca","ineligible"))
+
+    def test_pca_rejects_undeclared_raw_x(self):
+        from backend.advanced import build_representation
+        obj=ad.AnnData(np.random.default_rng(3).normal(size=(120,8)).astype(np.float32))
+        obj.var["highly_variable"]=True
+        with self.assertRaisesRegex(ValueError,"对数表达"):
+            build_representation(obj,parameters({}),self.root,obj.var.highly_variable.to_numpy(),[])
 
     def test_scoped_annotation_and_absent_support(self):
         panel=matching_panel("Arabidopsis thaliana","root","scRNA","TAIR10")

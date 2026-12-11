@@ -13,7 +13,7 @@ import pandas as pd
 from .plant_bench import object_audit, structure_score, marker_score, trajectory_score, repeated_sample_score, communication_score
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = ROOT/"validation"/"plant-bench"
+WORK = Path(os.environ.get("PLANT_BENCH_WORK", ROOT/"validation"/"plant-bench"))
 HOST = os.environ.get("PLANT_BENCH_URL", "http://127.0.0.1:8896")
 
 
@@ -156,6 +156,8 @@ def finalize_result(result, protocol):
                              "nonterminal":sum(row["state"] not in ("succeeded", "failed") for row in receipts),
                              "missing_tasks":12-len(receipts), "missing_files":missing_files}
     result["code"] = {"commit":subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                      "dirty":bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
+                      "protocol_sha256":file_sha256(ROOT/"benchmarks/plant-bench-v1.json"),
                       "scorer_sha256":file_sha256(ROOT/"benchmarks/plant_bench.py"),
                       "runner_sha256":file_sha256(ROOT/"benchmarks/run_plant_bench.py")}
     (WORK/"results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -164,7 +166,8 @@ def finalize_result(result, protocol):
 
 def main():
     protocol = json.loads((ROOT/"benchmarks/plant-bench-v1.json").read_text(encoding="utf-8"))
-    WORK.mkdir(parents=True, exist_ok=True)
+    from .attempt import prepare_attempt
+    WORK = prepare_attempt(WORK)
     (WORK/"protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
     jobs = {}
     audits = {}
@@ -172,7 +175,7 @@ def main():
     for role in ("development", "holdout"):
         case = protocol[role]
         matrix, libraries = prepare(case)
-        params = {"min_counts":1, "min_genes":1, "doublet_mode":"report", "ambient_mode":"off", "integration":"none", "threads":4,
+        params = {"min_counts":1, "min_genes":1, "doublet_mode":"report", "ambient_mode":"off", "integration":"none", "threads":4, "seed":42, "selected_resolution":0.5,
                   "reference":"ath-tair10-62" if role == "development" else "tae-ke2025-aggregate"}
         project = api("/api/projects", {"name":case["id"]+" · Bench", "path":""})["id"]
         job = submit(project, "analysis", params, libraries=libraries)
@@ -195,7 +198,7 @@ def main():
     matrix = ROOT/mech["matrix"]
     lib = {"id":"GSE158761", "kind":"matrix", "path":str(matrix), "sample":"unspecified", "condition":"unspecified", "batch":"unspecified",
            "modality":"scRNA", "species":"Arabidopsis thaliana", "organ":"root bend", "reference_id":"ath-tair10-62"}
-    analysis = submit(project, "analysis", {"min_counts":1, "min_genes":1, "doublet_mode":"report", "ambient_mode":"off", "integration":"none", "threads":4,
+    analysis = submit(project, "analysis", {"min_counts":1, "min_genes":1, "doublet_mode":"report", "ambient_mode":"off", "integration":"none", "threads":4, "seed":42, "selected_resolution":0.5,
                                             "reference":"ath-tair10-62"}, libraries=[lib])
     jobs["mechanism"] = {"project":project, "analysis":analysis}
     pb = submit(project, "pseudobulk", {"groupby":"cell_type", "sample_key":"sample", "condition_key":"condition",

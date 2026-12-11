@@ -24,9 +24,13 @@ def _bh(values):
     good = p.notna()
     n = int(good.sum())
     if n:
-        order = p[good].sort_values().to_numpy()
-        adjusted = np.minimum.accumulate((order * n / np.arange(n, 0, -1))[::-1])[::-1]
-        result.loc[good] = np.minimum(adjusted, 1)
+        observed = p[good].to_numpy()
+        order = np.argsort(observed, kind="stable")
+        ranked = observed[order]
+        adjusted = np.minimum.accumulate((ranked * n / np.arange(1, n + 1))[::-1])[::-1]
+        restored = np.empty(n, dtype="float64")
+        restored[order] = np.minimum(adjusted, 1)
+        result.loc[good] = restored
     return result.to_numpy()
 
 
@@ -53,6 +57,8 @@ def _counts(obj, slots):
 
 
 def _expression(obj):
+    if "log1p" not in obj.uns:
+        raise ValueError("该分析需要已归一化的对数表达 X 及其 uns/log1p 元数据，请先完成归一化")
     matrix = sparse.csr_matrix(obj.X)
     if not np.isfinite(matrix.data).all():
         raise ValueError("表达矩阵含非有限值")
@@ -108,6 +114,7 @@ def _scatter(obj, values, out, stem, title, categorical=False):
 
 def _markers(obj, cfg, slots, out):
     import scanpy as sc
+    _expression(obj)
     groupby = cfg.get("groupby", "leiden")
     labels = _labels(obj, groupby, minimum=2)
     obj.obs[groupby] = pd.Categorical(labels)
@@ -212,6 +219,7 @@ def read_gmt(path):
 
 def _score_genes(obj, cfg, slots, out, spec):
     import scanpy as sc
+    _expression(obj)
     path = cfg.get("gene_sets")
     if not path or not Path(path).is_file():
         raise ValueError("请选择用于逐细胞评分的 GMT 文件")
@@ -253,6 +261,18 @@ def _design(obj, cfg, slots, *, counts=True):
     sample = _labels(obj, cfg.get("sample_key", "sample"))
     group = _labels(obj, cfg.get("groupby", "cell_type"))
     condition = _labels(obj, cfg.get("condition_key", "condition"), minimum=2)
+    missing = {"", "unspecified", "未登记"}
+    if sample.str.strip().str.lower().isin(missing).any():
+        raise ValueError("独立生物样本未登记，请先补充 sample 映射，不能把占位符作为重复")
+    if condition.str.strip().str.lower().isin(missing).any():
+        raise ValueError("处理字段含未登记占位符，请先补充 condition 映射")
+    if "sample_from_capture" in obj.obs:
+        flags = obj.obs["sample_from_capture"].astype("string").str.strip().str.lower().map(
+            {"true": True, "false": False, "1": True, "0": False})
+        if flags.isna().any():
+            raise ValueError("sample_from_capture 需要布尔值")
+        if flags.any():
+            raise ValueError("样本字段含物理捕获代填值，请先登记独立生物样本映射，不能把捕获作为生物学重复")
     reference, test = cfg.get("reference_level", ""), cfg.get("test_level", "")
     levels = set(condition)
     if not reference or not test or reference == test or not {reference, test} <= levels:
@@ -284,22 +304,23 @@ def _pseudobulk(obj, cfg, slots, out):
         present = conditions.value_counts()
         if present.get(reference, 0) < min_reps or present.get(test, 0) < min_reps:
             continue
-        rows = []
+        rows, group_samples = [], []
         for sample in sorted(groups["sample"].unique()):
             idx = np.flatnonzero(selected.to_numpy() & (meta["sample"].to_numpy() == sample))
             if len(idx) < min_cells:
                 continue
             total = np.asarray(matrix[idx].sum(axis=0)).ravel()
             rows.append((sample, total))
-            sample_rows.append({"group": group, "sample": sample, "condition": meta.iloc[idx[0]].condition,
-                                "cells": len(idx), "library_umi": int(total.sum())})
-        actual_conditions = pd.Series({sample: next(row["condition"] for row in sample_rows if row["group"] == group and row["sample"] == sample)
+            group_samples.append({"group": group, "sample": sample, "condition": meta.iloc[idx[0]].condition,
+                                  "cells": len(idx), "library_umi": int(total.sum())})
+        actual_conditions = pd.Series({sample: next(row["condition"] for row in group_samples if row["sample"] == sample)
                                        for sample, _ in rows})
         if (actual_conditions == reference).sum() < min_reps or (actual_conditions == test).sum() < min_reps:
             continue
         if (actual_conditions == reference).sum() < 3 or (actual_conditions == test).sum() < 3:
             warnings.append(f"{group} 每组少于 3 个独立样本，统计功效和稳定性有限。")
         rows = [row for row in rows if actual_conditions[row[0]] in {reference, test}]
+        sample_rows.extend(row for row in group_samples if row["condition"] in {reference, test})
         counts = pd.DataFrame(np.vstack([row[1] for row in rows]), index=[row[0] for row in rows], columns=obj.var_names)
         counts = counts.loc[:, counts.sum(axis=0) > 0]
         metadata = pd.DataFrame({"condition": pd.Categorical(actual_conditions.loc[counts.index], categories=[reference, test])}, index=counts.index)
@@ -347,6 +368,7 @@ def _pseudobulk(obj, cfg, slots, out):
 
 def _abundance(obj, cfg, slots, out):
     _, meta, reference, test = _design(obj, cfg, slots, counts=False)
+    meta = meta[meta.condition.isin([reference, test])].copy()
     min_reps = int(cfg.get("min_replicates", 2))
     rows = []
     for (sample, group), frame in meta.groupby(["sample", "group"]):
@@ -438,7 +460,9 @@ def _enrichment(obj, cfg, slots, out, spec):
         raise ValueError(f"结果中没有分组 {group}")
     if kind == "markers":
         selected = (frame.logfoldchanges >= float(cfg.get("marker_logfc", .5))) & (frame.pct_nz_group >= float(cfg.get("marker_min_pct", .25)))
-        background = set(frame.names.dropna().astype(str))
+        matrix = sparse.csr_matrix(obj.X)
+        detected = set(obj.var_names[np.asarray(matrix.getnnz(axis=0)).ravel() > 0].astype(str))
+        background = set(frame.names.dropna().astype(str)) & detected
     else:
         selected = (frame.padj <= float(cfg.get("de_fdr", .05))) & (frame.log2FoldChange.abs() >= float(cfg.get("de_logfc", .5)))
         direction = cfg.get("de_direction", "both")
@@ -489,17 +513,17 @@ def _trajectory(obj, cfg, slots, out):
     groupby = cfg.get("groupby", "cell_type")
     labels = _labels(obj, groupby)
     root_group = cfg.get("root_group", "")
-    if not root_group:
-        raise ValueError("请提供有正交证据支持的根群或根细胞")
-    candidates = np.flatnonzero(labels.to_numpy() == str(root_group))
-    if not len(candidates):
-        raise ValueError(f"根群 {root_group} 不在 {groupby} 中")
     root_cell = cfg.get("root_cell", "")
+    if not root_group and not root_cell:
+        raise ValueError("请提供有正交证据支持的根群或根细胞")
+    candidates = np.flatnonzero(labels.to_numpy() == str(root_group)) if root_group else np.arange(obj.n_obs)
+    if root_group and not len(candidates):
+        raise ValueError(f"根群 {root_group} 不在 {groupby} 中")
     if root_cell:
         if root_cell not in obj.obs_names:
             raise ValueError(f"根细胞 {root_cell} 不在对象中")
         root = int(obj.obs_names.get_loc(root_cell))
-        if root not in candidates:
+        if root_group and root not in candidates:
             raise ValueError(f"根细胞 {root_cell} 不属于声明的根群 {root_group}")
     else:
         rep = "X_pca" if "X_pca" in obj.obsm else next(iter(obj.obsm), None)

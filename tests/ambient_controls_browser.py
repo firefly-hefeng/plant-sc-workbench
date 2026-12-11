@@ -1,0 +1,113 @@
+"""Browser submission and real-R receipts for EmptyDrops and SoupX controls."""
+import json
+import os
+import time
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = Path(os.environ.get("PLANT_AMBIENT_GUI_WORK", ROOT/"validation"/"ambient-controls-gui"))
+HOST = os.environ.get("PLANT_TEST_URL", "http://127.0.0.1:8900")
+FIXTURE = ROOT/"validation"/"r-parameter-smoke-20261211-222944"
+OUT = WORK/"browser"
+OUT.mkdir(parents=True, exist_ok=True)
+
+
+def api(path, payload=None, timeout=120):
+    data = None if payload is None else json.dumps(payload).encode()
+    request = Request(HOST+path, data=data, headers={"Content-Type":"application/json"})
+    with urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def wait_job(job_id):
+    deadline = time.time()+300
+    while time.time() < deadline:
+        job = api("/api/jobs/"+job_id)
+        if job["state"] in ("succeeded", "failed", "cancelled", "interrupted"):
+            return job
+        time.sleep(1)
+    raise TimeoutError(job_id)
+
+
+def strict_receipt(path):
+    def reject(value):
+        raise ValueError(f"非标准 JSON 数值 {value}: {path}")
+    return json.loads(path.read_text(encoding="utf-8"), parse_constant=reject)
+
+
+def main():
+    for relative in ("raw/matrix.mtx.gz", "filtered/matrix.mtx.gz", "clusters/provisional_groups.tsv"):
+        assert (FIXTURE/relative).is_file(), FIXTURE/relative
+    project = api("/api/projects", {"name":"Ambient controls · real browser", "path":""})["id"]
+    jobs = {}
+    page_errors = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page(viewport={"width":1440, "height":950})
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.goto(f"{HOST}/?project={project}&tool=call")
+        page.locator("#serverDot.ready").wait_for()
+        page.locator('[data-param="retain"]').wait_for()
+        page.evaluate("""raw => {
+          S.draft.libraries=[{id:'synthetic',capture_id:'synthetic',kind:'raw',path:raw,
+            sample:'synthetic',modality:'scRNA'}];
+          S.draft.bindings={};openTool('call');
+        }""", str(FIXTURE/"raw"))
+        retain = page.locator('[data-param="retain"]')
+        assert retain.input_value() == "auto"
+        retain.fill("Inf")
+        retain.dispatch_event("input")
+        page.locator('[data-param="lower"]').fill("80")
+        page.locator('[data-param="lower"]').dispatch_event("input")
+        page.locator('[data-param="niters"]').fill("1000")
+        page.locator('[data-param="niters"]').dispatch_event("input")
+        with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/tool-jobs")) as pending:
+            page.locator('[data-act="job-call"]').click()
+        jobs["call"] = pending.value.json()["id"]
+
+        page.evaluate("""fixture => {
+          S.draft.libraries=[{id:'synthetic',capture_id:'synthetic',kind:'raw',path:fixture+'/raw',
+            filtered_path:fixture+'/filtered',clusters_tsv:fixture+'/clusters/provisional_groups.tsv',
+            sample:'synthetic',modality:'scRNA'}];
+          S.draft.bindings={};S.draft.params={};openTool('ambient');
+        }""", str(FIXTURE))
+        page.locator('[data-param="soup_range"]').wait_for()
+        page.locator('[data-param="soup_range"]').fill("0,80")
+        page.locator('[data-param="soup_range"]').dispatch_event("input")
+        page.locator('[data-param="rho"]').fill("0.2")
+        page.locator('[data-param="rho"]').dispatch_event("input")
+        seed = page.locator('[data-param="seed"]')
+        if seed.count():
+            seed.fill("7")
+            seed.dispatch_event("input")
+        with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/tool-jobs")) as pending:
+            page.locator('[data-act="job-ambient"]').click()
+        jobs["ambient"] = pending.value.json()["id"]
+        page.screenshot(path=str(OUT/"ambient-controls.png"), full_page=True)
+        browser.close()
+    assert not page_errors, page_errors
+
+    terminal = {name:wait_job(job_id) for name, job_id in jobs.items()}
+    assert all(job["state"] == "succeeded" for job in terminal.values()), terminal
+    run_root = WORK/"workspace"/"projects"/project/"runs"
+    call = strict_receipt(run_root/jobs["call"]/"results"/"capture-001"/"receipt.json")
+    ambient = strict_receipt(run_root/jobs["ambient"]/"results"/"capture-001"/"receipt.json")
+    assert call["params"]["retain"] == "Inf" and call["estimates"]["retain"] == "Inf"
+    assert ambient["rho_mode"] == "manual" and ambient["rho"] == 0.2
+    assert ambient["soup_range"] == [0.0, 80.0] and ambient["background_droplets"] >= 10
+    expected_seed = 7 if (run_root/jobs["ambient"]/"request.json").is_file() and json.loads((run_root/jobs["ambient"]/"request.json").read_text(encoding="utf-8"))["params"].get("seed") == 7 else 42
+    assert ambient["seed"] == expected_seed
+    checks = {"project":project, "jobs":terminal, "page_errors":page_errors,
+              "call":{"kept":call["kept"], "retain":call["params"]["retain"], "estimates":call["estimates"]},
+              "ambient":{"rho":ambient["rho"], "rho_mode":ambient["rho_mode"], "seed":ambient["seed"],
+                         "soup_range":ambient["soup_range"], "background_droplets":ambient["background_droplets"],
+                         "raw_total":ambient["raw_total"], "corrected_total":ambient["corrected_total"]}}
+    (WORK/"results.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+    print(json.dumps(checks, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

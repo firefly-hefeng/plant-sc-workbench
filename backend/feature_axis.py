@@ -7,7 +7,11 @@ def stable_var(obj):
     var = obj.var.copy()
     if "gene_ids" not in var:
         return var
+    if var["gene_ids"].isna().any():
+        raise ValueError("var.gene_ids 含缺失值，不能生成稳定基因 ID")
     ids = var["gene_ids"].astype(str)
+    if ids.str.strip().eq("").any():
+        raise ValueError("var.gene_ids 含空白稳定基因 ID")
     original_names = obj.var_names.to_numpy(dtype=str)
     if "gene_symbol" not in var:
         var["gene_symbol"] = original_names

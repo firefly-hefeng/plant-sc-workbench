@@ -30,6 +30,8 @@ def graph_dimensions(requested, available, rep):
 @block("graph")
 def build_graph(obj, cfg, rep):
     import scanpy as sc
+    if obj.n_obs < 3:
+        raise ValueError("独立建图至少需要 3 个细胞；当前只有 "+str(obj.n_obs)+" 个")
     available = obj.obsm[rep].shape[1]
     requested = cfg.get("graph_n_pcs")
     used = graph_dimensions(requested, available, rep)

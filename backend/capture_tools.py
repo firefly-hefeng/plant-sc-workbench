@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from .analysis import _capture, _json, _library_list, _load_correction, _merge
-from .qc import DESIGN_FIELDS, capture_design, parameters, read_counts
+from .qc import DESIGN_FIELDS, capture_design, capture_metrics, parameters, read_counts
 
 
 def quality_tables(spec, out):
@@ -22,7 +22,7 @@ def quality_tables(spec, out):
     _tables(out, pd.concat(frames), records, warnings, "qc")
 
 
-def _read_decisions(lib, obj):
+def _read_decisions(lib, obj, reference=None):
     dtype = {k: str for k in ("cell_id", "barcode", "capture", "retained", *DESIGN_FIELDS)}
     if lib.get("qc_tsv"):
         table = pd.read_csv(lib["qc_tsv"], sep="\t", dtype=dtype, keep_default_na=False)
@@ -41,6 +41,13 @@ def _read_decisions(lib, obj):
     totals = np.asarray(obj.X.sum(axis=1)).ravel()
     if "total_counts" in table and not np.array_equal(pd.to_numeric(table["total_counts"]), totals):
         raise ValueError("QC 表的逐条码 UMI 总数与本捕获输入不同")
+    metrics, _ = capture_metrics(obj, reference)
+    for column in ("n_genes", "top1_gene_pct", "mito_pct", "plastid_pct"):
+        if column in table:
+            actual = pd.to_numeric(table[column], errors="coerce").to_numpy()
+            expected = metrics[column].to_numpy()
+            if not np.allclose(actual, expected, rtol=1e-6, atol=1e-8, equal_nan=True):
+                raise ValueError(f"QC 表的 {column} 与本捕获实际矩阵不符")
     table["retained"] = retained
     table["total_counts"] = totals
     table["capture"] = lib["id"]
@@ -74,7 +81,7 @@ def merge_counts(spec, out):
     objects, records = [], []
     for lib in _library_list(spec):
         obj = read_counts(lib["path"], lib.get("counts_layer"), keep_design=True, capture_id=lib["id"])
-        obj.obs = _read_decisions(lib, obj)
+        obj.obs = _read_decisions(lib, obj, spec.get("reference"))
         review = apply_scores(obj.obs, lib)
         if lib.get("corrected_path"):
             _load_correction(lib, obj)

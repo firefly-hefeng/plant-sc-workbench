@@ -30,7 +30,7 @@ def submit_single(project, action, params, external):
 
 def main():
     from .attempt import prepare_attempt
-    WORK = prepare_attempt(WORK)
+    prepare_attempt(WORK)
     project = base.common.api("/api/projects", {"name":"General workbench · snRNA and stable IDs", "path":""})["id"]
     library = {"id":"flower", "kind":"matrix", "path":str(EXAMPLE), "sample":"flower",
                "condition":"control", "batch":"flower1", "species":"Arabidopsis thaliana", "organ":"root"}

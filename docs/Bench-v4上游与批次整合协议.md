@@ -41,6 +41,6 @@ top-50 召回为零必须原样保留，同时用 `marker_diagnostics` 交付 60
 
 ## 执行勘误：Denyer 样本字段、MEX 闭环与参数登记
 
-历史 baseline `4586d4d3c056449f` 与 Harmony `8d4e661cf1904b2a` 的实际请求把 `dc1/dc2` 同时写入 `sample` 和 `batch`，不符合本协议 `sample=condition=WT` 的冻结设计。历史混合诊断主要使用 `condition=WT`，因此不据此撤回已有混合数值；但任何样本级统计或独立重复解释必须追溯此项字段错误。新运行统一改为 `sample=WT`，仅 `capture/batch` 使用 `dc1/dc2`，历史请求原样保留，不回写。
+历史 baseline `4586d4d3c056449f` 与 Harmony `8d4e661cf1904b2a` 的实际请求把 `dc1/dc2` 同时写入 `sample` 和 `batch`，不符合本协议 `sample=condition=WT` 的冻结设计。历史混合诊断主要使用 `condition=WT`，因此不据此撤回已有混合数值；但任何样本级统计或独立重复解释必须追溯此项字段错误。新运行统一改为 `sample=WT`，仅 `capture/batch` 使用 `dc1/dc2`，历史请求原样保留，不回写。`validation/plant-bench-v4-statistical-errata/` 的独立 attempt 已按此字段完成 5 个成功任务和 1 个预期 SoupX 失败，Harmony 数值与历史一致；大豆原始计数为 64,471 核，MEX 总量、两个项目 ZIP 和 markers 核心产物复跑均通过。
 
 新运行还在提交前流式核对大豆三份 MEX 的维度、非零坐标和整数 UMI，并分别记录来源与暂存文件的 SHA-256；暂存文件与来源不符时拒绝复用。分析任务显式提交 `seed=42` 和主分辨率 0.5，结果同时登记协议、runner 依赖及工作树 dirty 状态。新的计算使用独立 attempt 目录，不覆盖历史 `results.json`。

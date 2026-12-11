@@ -125,7 +125,7 @@ def finalize_result(jobs, protocol):
 def main():
     protocol = json.loads((ROOT/"benchmarks/plant-bench-v2.json").read_text(encoding="utf-8"))
     from .attempt import prepare_attempt
-    WORK = prepare_attempt(WORK)
+    prepare_attempt(WORK)
     (WORK/"protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
     defaults = protocol["defaults"]
     jobs = {"modality":run_structure("modality_case", protocol["modality_case"], defaults)}

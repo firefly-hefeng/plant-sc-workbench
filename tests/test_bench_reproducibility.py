@@ -90,6 +90,16 @@ class BenchReproducibilityTests(unittest.TestCase):
         params = submit.call_args.args[2]
         self.assertEqual((params["seed"], params["selected_resolution"]), (42, 0.5))
 
+    def test_v2_main_entrypoint_runs_without_work_scope_error(self):
+        result = {"engineering":{}, "jobs":{"modality":{"historical_comparison":{}},
+                                            "condition":{"historical_comparison":{}}}}
+        with patch.object(v2, "WORK", self.root), \
+             patch.object(v2, "run_structure", side_effect=[{"historical_comparison":{}}, {"historical_comparison":{}}]), \
+             patch.object(v2, "run_downstream", return_value=None), \
+             patch.object(v2, "finalize_result", return_value=result):
+            v2.main()
+        self.assertTrue((self.root/"protocol.json").is_file())
+
     def test_existing_success_receipt_is_not_overwritten(self):
         from benchmarks.attempt import prepare_attempt
         work = self.root/"attempt"

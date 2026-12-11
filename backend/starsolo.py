@@ -194,6 +194,7 @@ def index_assets(fasta,gtf,out,threads=4,memory_gb=16,preserve_gene_ids=False):
     preparation = None
     with ExitStack() as stack:
         paths,sources = stack.enter_context(upstream.reference_build_inputs(fasta,gtf,out))
+        structure = upstream.reference_exon_structure(paths["fasta"], paths["gtf"])
         annotation = paths["gtf"]
         gtf_sha = sources["gtf"]["uncompressed_sha256"]
         if preserve_gene_ids:
@@ -212,7 +213,7 @@ def index_assets(fasta,gtf,out,threads=4,memory_gb=16,preserve_gene_ids=False):
     if not (out/"Genome").is_file() or not (out/"SAindex").is_file():raise ValueError("STAR 索引不完整。")
     desc={"reference_dir":str(out),"fasta_sha256":sources["fasta"]["uncompressed_sha256"],
           "gtf_sha256":gtf_sha,"engine":"STAR 2.7.11b","sources":sources,
-          "gene_id_audit":audit}
+          "exon_structure":structure,"gene_id_audit":audit}
     if preparation:
         from .star_projection import bind
         desc["gene_id_preparation"] = preparation

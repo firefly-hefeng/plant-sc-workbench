@@ -199,8 +199,9 @@ def publish(native, destination, mapping):
         levels = {}
         for label in ("raw", "filtered"):
             directory = native / label
-            if label == "filtered" and not any((directory / (key + ext)).is_file()
-                    for key in ("features.tsv", "matrix.mtx", "barcodes.tsv") for ext in ("", ".gz")):
+            missing = label == "filtered" and not any((directory / (key + ext)).is_file()
+                    for key in ("features.tsv", "matrix.mtx", "barcodes.tsv") for ext in ("", ".gz"))
+            if label == "filtered" and (missing or dimensions(mex_file(directory, "matrix.mtx"))[1] == 0):
                 levels[label] = None
                 continue
             checks = project_level(directory, bundle / label, mapping)

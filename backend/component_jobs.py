@@ -223,7 +223,11 @@ def run_component(spec, out):
                 raise ValueError("特征计算入口需要有限、非负的整数 UMI")
             if slots["merged"]=="layers/counts":obj.layers["counts"]=raw
             else:obj.X=raw
-            if "soupx" in obj.layers:obj.layers["soupx"]=sparse.csr_matrix(obj.layers["soupx"])
+            if "soupx" in obj.layers:
+                corrected=sparse.csr_matrix(obj.layers["soupx"])
+                if not np.isfinite(corrected.data).all() or (corrected.data<0).any():
+                    raise ValueError("SoupX 层含非有限值或负值，不能用于归一化")
+                obj.layers["soupx"]=corrected
         if module=="pca" and obj.var["highly_variable"].dtype!=bool:raise ValueError("highly_variable 须为布尔掩码")
         if module in ("umap","leiden"):
             for key in (("connectivities","distances") if module=="umap" else ("connectivities",)):
@@ -231,7 +235,11 @@ def run_component(spec, out):
                 data=matrix.data if sparse.issparse(matrix) else np.asarray(matrix)
                 if not np.isfinite(data).all() or (data<0).any():raise ValueError("邻居图权重和距离须为有限非负数")
             obj.obsp["connectivities"]=sparse.csr_matrix(obj.obsp["connectivities"])
-            if not np.any(obj.obsp["connectivities"].data):raise ValueError("邻居图缺少有效连边")
+            graph=obj.obsp["connectivities"]
+            if graph.shape != (obj.n_obs, obj.n_obs):raise ValueError("邻居图必须是细胞数对应的方形矩阵")
+            if graph.diagonal().any():raise ValueError("邻居图不应含自环权重")
+            if (graph != graph.T).nnz:raise ValueError("邻居图 connectivities 必须对称，不能静默按无向图处理")
+            if not np.any(graph.data):raise ValueError("邻居图缺少有效连边")
     discard_dependents(obj, module)
     def member(key):
         return [artifact(dest, key)]

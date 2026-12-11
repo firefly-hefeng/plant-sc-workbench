@@ -77,6 +77,63 @@ def validate_reference_input(path, role, *, verify_gzip=False):
         raise ValueError(f"{path.name} 的 gzip 压缩数据无效或不完整。") from error
 
 
+def reference_exon_structure(fasta, gtf):
+    """Validate chromosome bounds and one gene parent per transcript before STAR."""
+    from .star_gene_ids import ATTRIBUTE
+
+    def opener(path):
+        return gzip.open(path, "rb") if Path(path).suffix.lower() == ".gz" else Path(path).open("rb")
+
+    lengths, current, size = {}, None, 0
+    with opener(fasta) as stream:
+        for line in stream:
+            if line.startswith(b">"):
+                if current is not None:
+                    lengths[current] = size
+                current = line[1:].strip().split()[0]
+                if not current:
+                    raise ValueError("FASTA 含空序列名")
+                size = 0
+            else:
+                size += len(line.strip())
+        if current is not None:
+            lengths[current] = size
+    if not lengths or any(size <= 0 for size in lengths.values()):
+        raise ValueError("FASTA 缺少有效序列或长度")
+    parents = {}
+    with opener(gtf) as stream:
+        for number, row in enumerate(stream, 1):
+            if row.startswith(b"#") or not row.strip():
+                continue
+            fields = row.rstrip(b"\r\n").split(b"\t", 8)
+            if len(fields) != 9:
+                raise ValueError(f"GTF 第 {number} 行缺少九列注释")
+            if fields[2] != b"exon":
+                continue
+            if fields[0] not in lengths:
+                raise ValueError(f"GTF 第 {number} 行的染色体 {fields[0].decode(errors='replace')} 不在 FASTA 中")
+            try:
+                start, end = int(fields[3]), int(fields[4])
+            except ValueError as error:
+                raise ValueError(f"GTF 第 {number} 行坐标不是整数") from error
+            if start < 1 or end < start or end > lengths[fields[0]]:
+                raise ValueError(f"GTF 第 {number} 行外显子坐标越界：{fields[0].decode()}:{start}-{end}")
+            values = {}
+            offset = 0
+            while match := ATTRIBUTE.match(fields[8], offset):
+                offset = match.end()
+                if match[1] in (b"gene_id", b"transcript_id"):
+                    values[match[1]] = match[2] if match[2] is not None else match[3]
+            gene, transcript = values.get(b"gene_id"), values.get(b"transcript_id")
+            if not gene or not transcript:
+                raise ValueError(f"GTF 第 {number} 行外显子缺少 gene_id 或 transcript_id")
+            if parents.setdefault(transcript, gene) != gene:
+                raise ValueError(f"GTF 第 {number} 行的转录本归属多个基因")
+    if not parents:
+        raise ValueError("GTF 中没有可用于建库的外显子转录本")
+    return {"chromosomes":len(lengths), "transcripts":len(parents)}
+
+
 def cleanup_reference_scratch(job_folder):
     """Recover staged downloads and plain inputs after an external kill of this worker."""
     job = Path(job_folder).resolve()
@@ -335,22 +392,44 @@ def _cellranger():
     return binary, version
 
 
-def _first_record(path, mate):
-    with gzip.open(path, "rb") as stream:
-        h, seq, plus, quality = (stream.readline().strip() for _ in range(4))
-    if not h.startswith(b"@") or not plus.startswith(b"+") or len(seq) != len(quality) or not seq:
-        raise ValueError(f"FASTQ 首条记录不合法：{path.name}")
-    tokens = h.split()
+def _record_name(header, mate, filename):
+    tokens = header.split()
     name = tokens[0]
     # SRA exports may append a mate to accession.spot; Illumina may use /1, /2.
     tagged = re.fullmatch(br"(@(?:SRR|ERR|DRR)\d+\.\d+)\.([12])", name) or re.fullmatch(br"(.+)/([12])", name)
     if tagged:
         if tagged[2] != mate:
-            raise ValueError(f"FASTQ 头部的 R1/R2 编号与文件名不符：{path.name}")
+            raise ValueError(f"FASTQ 头部的 R1/R2 编号与文件名不符：{filename}")
         name = tagged[1]
     if len(tokens) > 1 and re.match(br"^[12]:[YN]:", tokens[1]) and tokens[1][:1] != mate:
-        raise ValueError(f"FASTQ 头部的 R1/R2 编号与文件名不符：{path.name}")
-    return name, len(seq)
+        raise ValueError(f"FASTQ 头部的 R1/R2 编号与文件名不符：{filename}")
+    return name
+
+
+def _first_record(path, mate):
+    with gzip.open(path, "rb") as stream:
+        h, seq, plus, quality = (stream.readline().strip() for _ in range(4))
+    if not h.startswith(b"@") or not plus.startswith(b"+") or len(seq) != len(quality) or not seq:
+        raise ValueError(f"FASTQ 首条记录不合法：{path.name}")
+    return _record_name(h, mate, path.name), len(seq)
+
+
+def _validate_pair_records(read1, read2):
+    """Check every mate name, four-line record and gzip trailer before quantification."""
+    with gzip.open(read1, "rb") as left, gzip.open(read2, "rb") as right:
+        while True:
+            h1, h2 = left.readline().strip(), right.readline().strip()
+            if not h1 and not h2:
+                break
+            if not h1 or not h2:
+                raise ValueError(f"FASTQ 配对记录数不一致：{read1.name} / {read2.name}")
+            seq1, plus1, quality1 = left.readline().strip(), left.readline().strip(), left.readline().strip()
+            seq2, plus2, quality2 = right.readline().strip(), right.readline().strip(), right.readline().strip()
+            if (not h1.startswith(b"@") or not h2.startswith(b"@") or not plus1.startswith(b"+") or
+                    not plus2.startswith(b"+") or not seq1 or not seq2 or len(seq1) != len(quality1) or len(seq2) != len(quality2)):
+                raise ValueError(f"FASTQ 配对记录结构或质量长度不合法：{read1.name} / {read2.name}")
+            if _record_name(h1, b"1", read1.name) != _record_name(h2, b"2", read2.name):
+                raise ValueError(f"FASTQ 后续读段的配对名称不匹配：{read1.name} / {read2.name}")
 
 
 def validate_cellranger_reference(path):
@@ -394,6 +473,8 @@ def plan_fastq(fastq_dir, sample, reference_dir, *, include_introns=True,
         minimum = 16 + CHEMISTRY_LAYOUTS[chemistry]["umi_length"]
         if validate_layout and length1 < minimum:
             raise ValueError(f"所选 10x 3′ 布局需要 R1 至少 {minimum} nt，实测 {length1} nt。请按捕获的建库记录选择条码布局。")
+        if validate_layout:
+            _validate_pair_records(read1, read2)
         read_pairs.append(dict(r1=str(read1), r2=str(read2), first_r1_length=length1, first_r2_length=length2))
     files = [pair[mate] for pair in read_pairs for mate in ("r1", "r2")]
     return dict(fastq_dir=str(root), sample=sample, reference_dir=str(reference) if reference else None,

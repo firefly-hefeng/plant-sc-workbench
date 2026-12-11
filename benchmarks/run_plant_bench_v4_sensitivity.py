@@ -83,7 +83,7 @@ def run_arm(case, name, settings, protocol):
 def main():
     protocol = json.loads((ROOT/"benchmarks/plant-bench-v4-sensitivity.json").read_text(encoding="utf-8"))
     from .attempt import prepare_attempt
-    WORK = prepare_attempt(WORK)
+    prepare_attempt(WORK)
     (WORK/"protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
     case = protocol["soy_case"]
     from .mex_evidence import audit_soybean_mex, mex_provenance

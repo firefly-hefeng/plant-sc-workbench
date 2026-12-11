@@ -65,7 +65,7 @@ def run_analysis(case, libraries, integration, project_name, *, project=None, am
 def main():
     protocol = json.loads((ROOT/"benchmarks/plant-bench-v4.json").read_text(encoding="utf-8"))
     from .attempt import prepare_attempt
-    WORK = prepare_attempt(WORK)
+    prepare_attempt(WORK)
     (WORK/"protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
     soy = protocol["soy_case"]
     soy_path = str(prepare_soy(soy))

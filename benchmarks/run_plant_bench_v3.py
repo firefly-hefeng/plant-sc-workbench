@@ -27,7 +27,7 @@ def run_markers(project, parent, groupby, top_n):
 def main():
     protocol = json.loads((ROOT/"benchmarks/plant-bench-v3.json").read_text(encoding="utf-8"))
     from .attempt import prepare_attempt
-    WORK = prepare_attempt(WORK)
+    prepare_attempt(WORK)
     (WORK/"protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2), encoding="utf-8")
     defaults = protocol["defaults"]
     rice = base.run_structure("rice_case", protocol["rice_case"], defaults)

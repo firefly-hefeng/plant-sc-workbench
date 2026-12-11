@@ -202,6 +202,8 @@ def run_component(spec, out):
     cfg = parameters(spec["params"])
     slots = spec["source_slots"]
     obj = ad.read_h5ad(source)
+    from .feature_axis import stable_var
+    obj.var = stable_var(obj)
     warnings = []
     if spec.get("external_h5ad"):
         from scipy import sparse

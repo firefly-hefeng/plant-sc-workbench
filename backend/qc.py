@@ -9,6 +9,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 from scipy import io, sparse
+from .feature_axis import stable_var
 
 
 DEFAULTS = {
@@ -180,19 +181,7 @@ def read_counts(path, counts_layer=None, *, corrected=False, keep_design=False, 
             matrix = obj.X
         else:
             raise ValueError("支持 10x MEX 目录、10x H5 或 H5AD 计数文件")
-        var = obj.var.copy()
-        if "gene_ids" in var:
-            ids = var["gene_ids"].astype(str)
-            original_names = obj.var_names.to_numpy(dtype=str)
-            if "gene_symbol" not in var:
-                var["gene_symbol"] = original_names
-            else:
-                symbols = var["gene_symbol"].astype("string")
-                missing = symbols.isna() | symbols.str.strip().eq("")
-                recoverable = missing & (original_names != ids.to_numpy())
-                if recoverable.any():
-                    var["gene_symbol"] = var["gene_symbol"].astype(object).where(~recoverable, original_names)
-            var.index = pd.Index(ids, name="gene_id")
+        var = stable_var(obj)
         include = var["feature_types"].eq("Gene Expression").to_numpy() if "feature_types" in var else np.ones(len(var), bool)
         raw = sparse.csr_matrix(matrix)[:, include]
         var = var.iloc[np.flatnonzero(include)].copy()

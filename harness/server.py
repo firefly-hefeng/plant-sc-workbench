@@ -63,6 +63,20 @@ settings["min_cells_per_gene"]={"type":"integer","minimum":1}
 settings["rho"]={"type":["number","null"],"exclusiveMinimum":0,"exclusiveMaximum":1}
 settings["niters"]={"type":"integer","minimum":100,"maximum":1000000}
 settings["selected_resolution"]={"type":"number","exclusiveMinimum":0}
+for key in ("groupby", "annotation_map", "gene_sets", "sample_key", "condition_key", "reference_level", "test_level",
+            "group", "root_group", "root_cell", "time_key", "lr_pairs"):
+    settings.setdefault(key, {"type":"string"})
+for key in ("marker_top_n", "min_cells", "min_replicates", "min_set_size", "max_set_size", "n_dcs"):
+    settings.setdefault(key, {"type":"integer", "minimum":1})
+settings.setdefault("n_perms", {"type":"integer", "minimum":0})
+for key in ("marker_logfc", "marker_min_pct", "marker_max_reference_pct", "de_logfc", "min_pct"):
+    settings.setdefault(key, {"type":"number"})
+settings.setdefault("de_fdr", {"type":"number", "minimum":0, "maximum":1})
+settings.setdefault("de_direction", {"type":"string", "enum":["both", "up", "down"]})
+settings.setdefault("enrichment_source", {"type":"string", "enum":["markers", "pseudobulk"]})
+settings.setdefault("root_extreme", {"type":"string", "enum":["min", "max"]})
+settings.setdefault("time_extreme", {"type":"string", "enum":["earliest", "latest"]})
+settings.setdefault("marker_method", {"type":"string", "enum":["wilcoxon"]})
 TYPES["params"].update(properties=settings,additionalProperties=False)
 library=TYPES["libraries"]["items"]["properties"]
 for key in ("condition","batch","species","organ","counts_layer","prefix","filtered_path","raw_path","clusters_tsv","corrected_path","corrected_counts_layer","qc_tsv","doublets_tsv"):

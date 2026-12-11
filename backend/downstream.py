@@ -215,8 +215,13 @@ def _score_genes(obj, cfg, slots, out, spec):
     path = cfg.get("gene_sets")
     if not path or not Path(path).is_file():
         raise ValueError("请选择用于逐细胞评分的 GMT 文件")
+    terms = read_gmt(path)
+    keys = ["score_" + _safe(term) for term, _, _ in terms]
+    duplicated = sorted({key for key in keys if keys.count(key) > 1})
+    if duplicated:
+        raise ValueError("基因集名称清洗后发生列名冲突：" + "、".join(duplicated))
     reports, columns = [], []
-    for term, _, genes in read_gmt(path):
+    for term, _, genes in terms:
         matched = [gene for gene in genes if gene in obj.var_names]
         missing = sorted(set(genes) - set(matched))
         if len(matched) < int(cfg.get("min_set_size", 3)):
@@ -494,6 +499,8 @@ def _trajectory(obj, cfg, slots, out):
         if root_cell not in obj.obs_names:
             raise ValueError(f"根细胞 {root_cell} 不在对象中")
         root = int(obj.obs_names.get_loc(root_cell))
+        if root not in candidates:
+            raise ValueError(f"根细胞 {root_cell} 不属于声明的根群 {root_group}")
     else:
         rep = "X_pca" if "X_pca" in obj.obsm else next(iter(obj.obsm), None)
         if rep is None:

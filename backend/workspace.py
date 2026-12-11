@@ -69,6 +69,8 @@ def normalize_spec(payload, *, bind_qc_candidates=True):
         names.add(lid);r["id"]=lid
         if not r.get("sample"):
             r.update(sample=lid,sample_is_capture_default=True)
+        if not r.get("modality"):
+            r["modality"] = payload.get("modality") or "scRNA"
         if r.get("kind","matrix") not in ("raw","matrix","filtered","h5ad","fastq","mex","h5"):raise ValueError("无法识别输入的文库类型。")
         paired_raw = None
         if bind_qc_candidates and action in ("qc", "merge") and r.get("kind") == "raw" and r.get("filtered_path"):

@@ -62,6 +62,8 @@ settings["preserve_gene_ids"]={"type":"boolean","description":"仅限 STAR 建�
 settings["min_cells_per_gene"]={"type":"integer","minimum":1}
 settings["rho"]={"type":["number","null"],"exclusiveMinimum":0,"exclusiveMaximum":1}
 settings["niters"]={"type":"integer","minimum":100,"maximum":1000000}
+settings["soup_range"]={"type":"string","description":"SoupX 背景液滴 UMI 开区间，格式为 lower,upper；需与原始液滴背景分布匹配。"}
+settings["retain"]={"type":"string","description":"emptyDrops 高 UMI 强制保留阈值；auto 使用 knee，Inf 禁用。"}
 settings["selected_resolution"]={"type":"number","exclusiveMinimum":0}
 for key in ("groupby", "annotation_map", "gene_sets", "sample_key", "condition_key", "reference_level", "test_level",
             "group", "root_group", "root_cell", "time_key", "lr_pairs"):

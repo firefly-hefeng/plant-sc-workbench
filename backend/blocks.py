@@ -58,9 +58,9 @@ def single_definition(action):
     if module == "quantify":
         entry.update(engine="STARsolo", settings=tuple(k for k in block.settings if k != "reference_dir"))
     if module == "ambient":
-        entry["settings"] = ("rho",)
+        entry["settings"] = ("rho", "soup_range")
     if module == "call":
-        entry["settings"] = (*block.settings, "niters")
+        entry["settings"] = (*block.settings, "niters", "retain")
     if module == "qc":
         entry.update(title="逐捕获质控与筛选",engine="SciPy / Scanpy",consumes="候选细胞整数计数与可选细胞器参考集",
                      settings=tuple(k for k in block.settings if k not in ("doublet_mode","expected_doublet_rate")))

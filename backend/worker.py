@@ -50,10 +50,11 @@ def run(base):
             folder=out/f"capture-{idx:03d}"
             if action=="call":
                 data=upstream.call_droplets(lib["path"],folder,fdr=params["fdr"],lower=params["lower"],
-                                            seed=params["seed"],niters=params.get("niters",10000))
+                                            seed=params["seed"],niters=params.get("niters",10000),retain=params.get("retain"))
             else:
                 data=upstream.correct_ambient(lib["path"],lib["filtered_path"],lib["clusters_tsv"],
-                                              folder,rho=params.get("rho"))
+                                              folder,rho=params.get("rho"),soup_range=params.get("soup_range",(0,100)),
+                                              seed=int(params["seed"]))
                 data["clusters_tsv"]=lib["clusters_tsv"]
             receipts.append(dict(data,component=action,capture=lib["id"]))
     elif action=="recluster":
@@ -114,7 +115,8 @@ def run(base):
                         write_json(base/"workflow.json",workflow)
                         if not workflow["ready"]:
                             raise ValueError("上游未产生候选细胞矩阵，需要安装 DropletUtils 或提供过滤矩阵")
-                    data=upstream.call_droplets(raw,stage/"called",fdr=float(params.get("fdr",0.01)),lower=int(params.get("lower",100)),seed=int(params["seed"]))
+                    data=upstream.call_droplets(raw,stage/"called",fdr=float(params.get("fdr",0.01)),lower=int(params.get("lower",100)),
+                                                seed=int(params["seed"]),retain=params.get("retain"))
                     filtered=data["filtered_path"];receipts.append(dict(data,component="call",capture=lib["id"]))
                 lib.update(raw_path=raw,path=str(filtered),kind="matrix")
             if action in ("analysis","quality") and params["ambient_mode"]=="soupx":
@@ -123,7 +125,9 @@ def run(base):
                 if not clusters:
                     from .ambient import provisional_groups
                     clusters=provisional_groups(lib["path"],stage,int(params["seed"]))
-                data=upstream.correct_ambient(lib["raw_path"],lib["path"],clusters,stage/"soupx")
+                data=upstream.correct_ambient(lib["raw_path"],lib["path"],clusters,stage/"soupx",
+                                              rho=params.get("rho") if params.get("rho") not in (None,"") else None,
+                                              soup_range=params.get("soup_range",(0,100)),seed=int(params["seed"]))
                 lib["corrected_path"]=str(data["corrected_path"]);receipts.append(dict(data,component="ambient",capture=lib["id"],clusters_tsv=str(clusters)))
         if action in ("analysis","quality","from_qc"):
             from .analysis import run_analysis

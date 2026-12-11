@@ -305,6 +305,7 @@ def doublets(obj, metrics, eligible, cfg):
         metrics.loc[calls.index, "predicted_doublet"] = calls
         metrics.loc[calls.index, "doublet_call"] = np.where(calls, "predicted_doublet", "predicted_singlet")
         return {"status": "scored", "threshold": float(threshold), "eligible": int(eligible.sum()),
-                "predicted": int(metrics.predicted_doublet.sum()), "mode": cfg["doublet_mode"]}
+                "predicted": int(metrics.predicted_doublet.sum()), "unassessed": int(metrics.predicted_doublet.isna().sum()),
+                "mode": cfg["doublet_mode"]}
     except (ValueError, RuntimeError, IndexError, ImportError, KeyError, ZeroDivisionError) as err:
         return {"status": "not_assessed", "reason": str(err)}

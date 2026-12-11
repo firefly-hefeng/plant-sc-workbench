@@ -16,7 +16,7 @@ from backend.component_jobs import run_component
 from backend.feature_axis import stable_var
 from backend.star_projection import publish
 from backend.starsolo import index_assets
-from backend.upstream import plan_fastq, reference_exon_structure
+from backend.upstream import call_droplets, correct_ambient, plan_fastq, reference_exon_structure
 
 
 class UpstreamIntegrityTests(unittest.TestCase):
@@ -91,6 +91,64 @@ class UpstreamIntegrityTests(unittest.TestCase):
                 "source_sha256":"test", "source_slots":{"merged":"layers/counts"}, "parent_job":""}
         with self.assertRaisesRegex(ValueError, "SoupX|soupx"):
             run_component(spec, self.root)
+    def test_emptydrops_records_retain_and_forced_calls(self):
+        raw_dir = self.root/"droplets"
+        raw_dir.mkdir()
+        (raw_dir/"features.tsv").write_text("G1\tG1\tGene Expression\nG2\tG2\tGene Expression\n", encoding="utf-8")
+        (raw_dir/"barcodes.tsv").write_text("c1\nc2\n", encoding="utf-8")
+        (raw_dir/"matrix.mtx").write_text("%%MatrixMarket matrix coordinate integer general\n%\n2 2 2\n1 1 1000\n2 2 50\n", encoding="utf-8")
+        def fake_r(package, script, args, folder):
+            args[5].write_text("total\tpvalue\tfdr\tlimited\tkept\tforced\n1000\t0.5\t0.5\tTRUE\tTRUE\tTRUE\n50\t0.01\t0.01\tFALSE\tFALSE\tFALSE\n", encoding="utf-8")
+            alpha = "Inf" if args[7] == "Inf" else "0.1"
+            reported = "100" if args[7] == "auto" else args[7]
+            args[8].write_text(f"retain={reported}\nalpha={alpha}\n", encoding="utf-8")
+            return ["Rscript"]
+        with patch("backend.upstream._r", fake_r):
+            receipt = call_droplets(raw_dir, self.root/"called", retain=100)
+            automatic = call_droplets(raw_dir, self.root/"called-inf", retain="Inf")
+            knee = call_droplets(raw_dir, self.root/"called-auto", retain="auto")
+        self.assertEqual(receipt["kept"], 1)
+        self.assertEqual(receipt["params"]["retain"], "100.0")
+        self.assertEqual(receipt["estimates"], {"retain":100.0, "alpha":0.1})
+        self.assertEqual(automatic["estimates"], {"retain":"Inf", "alpha":"Inf"})
+        self.assertEqual(knee["params"]["retain"], "auto")
+        self.assertEqual(knee["estimates"]["retain"], 100.0)
+        import json
+        json.loads((self.root/"called-inf"/"receipt.json").read_text(encoding="utf-8"), parse_constant=self.fail)
+        calls = (self.root/"called"/"droplet_calls.tsv").read_text(encoding="utf-8")
+        self.assertIn("forced", calls.splitlines()[0])
+        self.assertIn("1\tTRUE", calls.splitlines()[1])
+
+    def test_soupx_validates_background_range_and_seed(self):
+        raw_dir = self.root/"raw"
+        raw_dir.mkdir()
+        (raw_dir/"features.tsv").write_text("G1\tG1\tGene Expression\nG2\tG2\tGene Expression\n", encoding="utf-8")
+        (raw_dir/"barcodes.tsv").write_text("".join(f"c{i}\n" for i in range(1, 13)), encoding="utf-8")
+        entries = "".join(f"1 {i} 1000\n" for i in range(1, 13))
+        (raw_dir/"matrix.mtx").write_text("%%MatrixMarket matrix coordinate integer general\n%\n2 12 12\n"+entries, encoding="utf-8")
+        filtered_dir = self.root/"filtered"
+        filtered_dir.mkdir()
+        (filtered_dir/"features.tsv").write_text("G1\tG1\tGene Expression\nG2\tG2\tGene Expression\n", encoding="utf-8")
+        (filtered_dir/"barcodes.tsv").write_text("c1\n", encoding="utf-8")
+        (filtered_dir/"matrix.mtx").write_text("%%MatrixMarket matrix coordinate integer general\n%\n2 1 1\n1 1 1000\n", encoding="utf-8")
+        clusters = self.root/"clusters.tsv"
+        clusters.write_text("barcode\tcluster\nc1\tA\n", encoding="utf-8")
+        with patch("backend.upstream._r") as external:
+            with self.assertRaisesRegex(ValueError, "背景液滴"):
+                correct_ambient(raw_dir, filtered_dir, clusters, self.root/"invalid", rho=0.2)
+            external.assert_not_called()
+        from scipy.io import mmwrite
+        def fake_r(package, script, args, folder):
+            mmwrite(args[0]/"corrected.mtx", sparse.csr_matrix([[1000], [0]]))
+            args[2].write_text("0.2", encoding="utf-8")
+            return ["Rscript"]
+        with patch("backend.upstream._r", fake_r):
+            receipt = correct_ambient(raw_dir, filtered_dir, clusters, self.root/"corrected", rho=0.2,
+                                      soup_range=(0, 2000), seed=7)
+        self.assertEqual(receipt["background_droplets"], 11)
+        self.assertEqual(receipt["soup_range"], [0.0, 2000.0])
+        self.assertEqual(receipt["seed"], 7)
+
     def test_projection_rejects_zero_barcode_filtered_matrix(self):
         native = self.root/"native"
         for label, header, barcodes in (("raw", "1 1 1", "c1\n"), ("filtered", "1 0 0", "")):

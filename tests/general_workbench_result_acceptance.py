@@ -1,11 +1,12 @@
 """Structured acceptance for general snRNA and stable-ID controls."""
 import json
+import os
 from pathlib import Path
 
 import anndata as ad
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = ROOT/"validation"/"general-workbench"
+WORK = Path(os.environ.get("PLANT_GENERAL_WORK", ROOT/"validation"/"general-workbench"))
 
 
 def main():

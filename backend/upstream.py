@@ -649,7 +649,7 @@ def _r(package, script, args, folder):
 
 
 @block("call")
-def call_droplets(raw_path, outdir, *, fdr=.01, lower=100, seed=42, niters=10000):
+def call_droplets(raw_path, outdir, *, fdr=.01, lower=100, seed=42, niters=10000, retain=None):
     import numpy as np
     from scipy.io import mmwrite
     _bounded_int(lower,"背景 UMI 上界",1,1000000)
@@ -657,21 +657,34 @@ def call_droplets(raw_path, outdir, *, fdr=.01, lower=100, seed=42, niters=10000
     _bounded_int(niters,"模拟次数",100,1000000)
     if not isinstance(fdr,(int,float)) or not 0 < fdr < 1:
         raise ValueError("FDR 应在 0 与 1 之间。")
+    if retain is None or (isinstance(retain, str) and retain.strip().lower() == "auto"):
+        retain_setting = "auto"
+    elif isinstance(retain, str) and retain.strip().lower() in {"inf", "infinity", "+inf"}:
+        retain_setting = "Inf"
+    else:
+        try:
+            retain_setting = str(float(retain))
+            if not np.isfinite(float(retain)) or float(retain) <= 0:
+                raise ValueError("emptyDrops retain 须为正数、Inf 或 auto")
+        except (TypeError, ValueError) as error:
+            raise ValueError("emptyDrops retain 须为正数、Inf 或 auto") from error
     m, genes, bars = _tenx(raw_path)
     totals = np.asarray(m.sum(axis=0)).ravel()
     if not ((totals > 0) & (totals <= lower)).any() or not (totals > lower).any():
         raise ValueError("原始液滴矩阵需要同时有背景条码和高于 lower 的候选条码，当前阈值不满足。")
     folder = _dir(outdir); tsv = folder / "droplet_calls.tsv"
+    metadata_path = folder/"emptydrops-metadata.txt"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         mtx=Path(tmp)/"raw.mtx"
         with mtx.open("wb") as stream:
             mmwrite(stream, m, symmetry="general")
-        cmd = _r("DropletUtils","emptydrops.R",[mtx,lower,fdr,seed,niters,Path(tmp)/"calls.tsv",folder/"r_versions.txt"],folder)
+        cmd = _r("DropletUtils","emptydrops.R",[mtx,lower,fdr,seed,niters,Path(tmp)/"calls.tsv",
+                                              folder/"r_versions.txt",retain_setting,metadata_path],folder)
         keep=[]
         with (Path(tmp)/"calls.tsv").open(encoding="utf-8") as inp, tsv.open("w",encoding="utf-8",newline="") as out:
             rr=csv.DictReader(inp,delimiter="\t")
             wr=csv.writer(out,delimiter="\t",lineterminator="\n")
-            wr.writerow(["barcode","total","pvalue","fdr","limited","kept"])
+            wr.writerow(["barcode","total","pvalue","fdr","limited","kept","forced"])
             n=0
             for n,row in enumerate(rr,1):
                 if n>len(bars):
@@ -679,21 +692,30 @@ def call_droplets(raw_path, outdir, *, fdr=.01, lower=100, seed=42, niters=10000
                 selected=row["kept"]=="TRUE"
                 if selected:
                     keep.append(n-1)
-                wr.writerow([bars[n-1],row["total"],row["pvalue"],row["fdr"],row["limited"],int(selected)])
+                wr.writerow([bars[n-1],row["total"],row["pvalue"],row["fdr"],row["limited"],int(selected),row.get("forced","")])
             if n!=len(bars):
                 raise ValueError("emptyDrops 输出条码数不匹配。")
     if not keep:
         raise ValueError("emptyDrops 未在指定 FDR 下检出有效条码；已保存全部诊断，请复核背景和输入。")
+    estimates = {}
+    if metadata_path.is_file():
+        for line in metadata_path.read_text(encoding="utf-8").splitlines():
+            key, value = line.split("=", 1)
+            estimate = float(value)
+            # R reports Inf for the automatic EmptyDrops alpha/retain settings.
+            # Preserve that diagnostic as text rather than emitting non-standard JSON Infinity.
+            estimates[key] = estimate if np.isfinite(estimate) else value
     filtered=folder/"filtered_feature_bc_matrix"
     _write_mex(filtered,m[:,keep],genes,[bars[i] for i in keep])
     return _receipt(folder,{"filtered_path":str(filtered),"raw_path":str(Path(raw_path).resolve()),
                             "barcodes_tsv":str(tsv),"kept":len(keep),"total":len(bars),
-                            "params":{"lower":lower,"fdr":fdr,"seed":seed,"niters":niters},
+                            "params":{"lower":lower,"fdr":fdr,"seed":seed,"niters":niters,"retain":retain_setting},
+                            "estimates":estimates,
                             "r_script_sha256":_file_sha(R_SCRIPTS/"emptydrops.R"),"command":cmd})
 
 
 @block("ambient")
-def correct_ambient(raw_path, filtered_path, clusters_tsv, outdir, *, rho=None):
+def correct_ambient(raw_path, filtered_path, clusters_tsv, outdir, *, rho=None, soup_range=(0, 100), seed=42):
     import numpy as np
     from scipy.io import mmread, mmwrite
     raw,rg,rb = _tenx(raw_path); filt,fg,fb = _tenx(filtered_path)
@@ -704,6 +726,19 @@ def correct_ambient(raw_path, filtered_path, clusters_tsv, outdir, *, rho=None):
         raise ValueError("filtered 条码必须是同一捕获 raw 条码的真子集。")
     if (raw[:,[ix[b] for b in fb]] != filt).nnz:
         raise ValueError("同名条码在 raw 和 filtered 中的原始计数不同。")
+    if isinstance(soup_range, str):
+        soup_range = soup_range.replace("..", ",").split(",")
+    if not isinstance(soup_range, (tuple, list)) or len(soup_range) != 2:
+        raise ValueError("soup_range 需要起止两个 UMI 界限")
+    lower, upper = (float(value) for value in soup_range)
+    if lower < 0 or upper <= lower:
+        raise ValueError("soup_range 上界必须大于下界且下界非负")
+    _bounded_int(seed, "SoupX 随机种子", 0, 2147483647)
+    totals = np.asarray(raw.sum(axis=0)).ravel()
+    background = np.delete(totals, [ix[b] for b in fb])
+    selected = (background > lower) & (background < upper)
+    if selected.sum() < 10:
+        raise ValueError(f"非 filtered 背景液滴在 soup_range={lower:g},{upper:g} 内只有 {int(selected.sum())} 个，至少需要 10 个")
     cluster_rows = _tab(Path(clusters_tsv))
     if not cluster_rows or not {"barcode","cluster"}.issubset(cluster_rows[0]):
         raise ValueError("请提供按捕获匹配的 barcode / cluster 两列 TSV。")
@@ -729,7 +764,8 @@ def correct_ambient(raw_path, filtered_path, clusters_tsv, outdir, *, rho=None):
         (tmp/"indexes.txt").write_text("\n".join(str(ix[b]+1) for b in fb),encoding="ascii")
         with (tmp/"clusters.txt").open("w",encoding="utf-8",newline="") as cl:
             cl.writelines(labels[b]+"\n" for b in fb)
-        cmd = _r("SoupX","soupx.R",[tmp,"auto" if rho is None else rho,folder/"rho.txt",folder/"r_versions.txt"],folder)
+        cmd = _r("SoupX","soupx.R",[tmp,"auto" if rho is None else rho,folder/"rho.txt",folder/"r_versions.txt",
+                                      lower,upper,seed],folder)
         with (tmp/"corrected.mtx").open("rb") as stream:
             corrected=mmread(stream).tocsc()
         if corrected.shape!=filt.shape or not np.isfinite(corrected.data).all() or (corrected.data<0).any():
@@ -740,5 +776,6 @@ def correct_ambient(raw_path, filtered_path, clusters_tsv, outdir, *, rho=None):
                             "filtered_path":str(Path(filtered_path).resolve()),"counts_semantics":"fractional_corrected",
                             "raw_total":float(filt.sum()),"corrected_total":float(corrected.sum()),
                             "rho_mode":"auto" if rho is None else "manual","rho":float((folder/"rho.txt").read_text().strip()),
+                            "background_droplets":int(selected.sum()),"soup_range":[lower,upper],"seed":seed,
                             "clusters_sha256":_file_sha(clusters_tsv),
                             "r_script_sha256":_file_sha(R_SCRIPTS/"soupx.R"),"command":cmd})

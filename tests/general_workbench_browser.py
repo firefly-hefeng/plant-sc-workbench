@@ -8,10 +8,11 @@ from urllib.request import urlopen
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+WORK = Path(os.environ.get("PLANT_GENERAL_WORK", ROOT/"validation"/"general-workbench"))
 HOST = os.environ.get("PLANT_TEST_URL", "http://127.0.0.1:8895")
-OUT = Path(os.environ.get("PLANT_TEST_OUT", ROOT/"validation"/"general-workbench"/"browser"))
+OUT = Path(os.environ.get("PLANT_TEST_OUT", WORK/"browser"))
 OUT.mkdir(parents=True, exist_ok=True)
-RESULT = json.loads((ROOT/"validation"/"general-workbench"/"results.json").read_text(encoding="utf-8"))
+RESULT = json.loads((WORK/"results.json").read_text(encoding="utf-8"))
 
 
 def main():

@@ -69,6 +69,7 @@ def _capture(lib, reference, cfg, *, predict, keep_design=False):
         if status["status"] != "scored":
             raise ValueError(f"{lib['id']} 需要可靠双细胞判定才可执行移除：{status.get('reason','未判定')}。可改为报告模式。")
         reasons["doublet"] = met.predicted_doublet.fillna(False).astype(bool)
+        reasons["doublet_unassessed"] = met.predicted_doublet.isna()
     met["retained"] = ~reasons.any(axis=1)
     reason_text=np.full(len(met),"",dtype=object)
     for key in reasons:

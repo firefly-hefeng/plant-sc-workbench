@@ -8,8 +8,9 @@ index <- scan(file.path(args[[1]],"indexes.txt"),quiet=TRUE,what=integer())
 colnames(cells) <- colnames(raw)[index]
 clusters <- readLines(file.path(args[[1]],"clusters.txt"),encoding="UTF-8",warn=FALSE)
 names(clusters) <- colnames(cells)
-set.seed(42L)
-s <- SoupChannel(raw,cells)
+set.seed(as.integer(args[[7]]))
+s <- SoupChannel(raw,cells,calcSoupProfile=FALSE)
+s <- estimateSoup(s,soupRange=c(as.numeric(args[[5]]),as.numeric(args[[6]])))
 s <- setClusters(s,clusters)
 if (args[[2]]=="auto") {
     s <- autoEstCont(s,doPlot=FALSE)

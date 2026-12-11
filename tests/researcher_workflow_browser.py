@@ -9,7 +9,7 @@ from urllib.request import Request, urlopen
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK = ROOT/"validation"/"general-workbench"
+WORK = Path(os.environ.get("PLANT_GENERAL_WORK", ROOT/"validation"/"general-workbench"))
 HOST = os.environ.get("PLANT_TEST_URL", "http://127.0.0.1:8895")
 OUT = Path(os.environ.get("PLANT_TEST_OUT", WORK/"researcher-browser"))
 OUT.mkdir(parents=True, exist_ok=True)

@@ -121,6 +121,32 @@ def main():
             page.locator('[data-act="job-ambient"]').click()
         jobs["ambient"] = pending.value.json()["id"]
         page.screenshot(path=str(OUT/"ambient-controls.png"), full_page=True)
+
+        page.evaluate("""fixture => {
+          S.draft.libraries=[{id:'synthetic',capture_id:'synthetic',kind:'raw',path:fixture+'/raw',
+            filtered_path:fixture+'/filtered',clusters_tsv:fixture+'/clusters/provisional_groups.tsv',
+            sample:'synthetic',modality:'scRNA'}];
+          S.draft.bindings={};S.draft.params={};
+          S.draft.joint={source:'matrix',goal:'quality',parent:''};openTool('joint');
+        }""", str(FIXTURE))
+        page.locator('#workSettings details').evaluate_all("els => els.forEach(el => el.open = true)")
+        page.locator('[data-param="cell_calling"]').wait_for()
+        for key, value in {"cell_calling":"emptydrops", "ambient_mode":"soupx", "doublet_mode":"off"}.items():
+            page.locator(f'[data-param="{key}"]').select_option(value)
+        for key, value in {"lower":"80", "niters":"1000", "retain":"Inf", "rho":"0.2",
+                           "soup_range":"0,80", "seed":"7", "min_counts":"1", "min_genes":"1"}.items():
+            field = page.locator(f'[data-param="{key}"]')
+            field.fill(value)
+            field.dispatch_event("input")
+        page.locator('[data-act="joint-preview"]').click()
+        page.locator('[data-act="joint-submit"]').wait_for()
+        page.locator('#jointReview details').evaluate_all("els => els.forEach(el => el.open = true)")
+        review = page.locator("#jointReview").inner_text()
+        assert "1000" in review and "Inf" in review and "0,80" in review and "0.2" in review, review
+        page.screenshot(path=str(OUT/"joint-controls.png"), full_page=True)
+        with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/api/jobs")) as pending:
+            page.locator('[data-act="joint-submit"]').click()
+        jobs["joint"] = pending.value.json()["id"]
         browser.close()
     assert not page_errors, page_errors
 
@@ -129,16 +155,26 @@ def main():
     run_root = WORK/"workspace"/"projects"/project/"runs"
     call = strict_receipt(run_root/jobs["call"]/"results"/"capture-001"/"receipt.json")
     ambient = strict_receipt(run_root/jobs["ambient"]/"results"/"capture-001"/"receipt.json")
+    joint = strict_receipt(run_root/jobs["joint"]/"results"/"receipt.json")
+    joint_call = next(row for row in joint["upstream"] if row["component"] == "call")
+    joint_ambient = next(row for row in joint["upstream"] if row["component"] == "ambient")
     assert call["params"]["retain"] == "Inf" and call["estimates"]["retain"] == "Inf"
+    assert call["params"]["niters"] == 1000
     assert ambient["rho_mode"] == "manual" and ambient["rho"] == 0.2
     assert ambient["soup_range"] == [0.0, 80.0] and ambient["background_droplets"] >= 10
-    expected_seed = 7 if (run_root/jobs["ambient"]/"request.json").is_file() and json.loads((run_root/jobs["ambient"]/"request.json").read_text(encoding="utf-8"))["params"].get("seed") == 7 else 42
-    assert ambient["seed"] == expected_seed
+    assert ambient["seed"] == 7
+    assert joint_call["params"]["niters"] == 1000 and joint_call["params"]["retain"] == "Inf"
+    assert joint_ambient["rho"] == 0.2 and joint_ambient["soup_range"] == [0.0, 80.0]
+    assert joint_ambient["seed"] == 7
+    assert (run_root/jobs["joint"]/"results"/"qc.h5ad").is_file()
     checks = {"project":project, "jobs":terminal, "page_errors":page_errors,
               "call":{"kept":call["kept"], "retain":call["params"]["retain"], "estimates":call["estimates"]},
               "ambient":{"rho":ambient["rho"], "rho_mode":ambient["rho_mode"], "seed":ambient["seed"],
                          "soup_range":ambient["soup_range"], "background_droplets":ambient["background_droplets"],
-                         "raw_total":ambient["raw_total"], "corrected_total":ambient["corrected_total"]}}
+                         "raw_total":ambient["raw_total"], "corrected_total":ambient["corrected_total"]},
+              "joint":{"retain":joint_call["params"]["retain"], "niters":joint_call["params"]["niters"],
+                       "rho":joint_ambient["rho"], "soup_range":joint_ambient["soup_range"],
+                       "seed":joint_ambient["seed"], "qc_h5ad":True}}
     (WORK/"results.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     print(json.dumps(checks, ensure_ascii=False))
 

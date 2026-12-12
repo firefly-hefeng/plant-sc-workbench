@@ -26,8 +26,8 @@ BLOCKS=[
     Block("reads","测序质量","FastQC / MultiQC","成对 FASTQ","测序质量报告",("threads",)),
     Block("reference","参考索引构建","Cell Ranger mkref","同版本 FASTA、GTF","可复用的参考索引",("ref_name","threads","memory_gb","preserve_gene_ids")),
     Block("quantify","比对与 UMI 定量","Cell Ranger count","FASTQ、参考索引","原始及已过滤液滴计数",("quantifier","chemistry","include_introns","threads","memory_gb","star_index","reference_dir","whitelist","gene_id_map")),
-    Block("call","有效条码识别","DropletUtils emptyDrops","未过滤液滴计数","候选细胞与 FDR",("lower","fdr","seed")),
-    Block("ambient","环境 RNA 估计与校正","SoupX","背景液滴、候选计数与粗聚类","校正层、污染估计",("ambient_mode","analysis_layer")),
+    Block("call","有效条码识别","DropletUtils emptyDrops","未过滤液滴计数","候选细胞与 FDR",("lower","fdr","seed","niters","retain")),
+    Block("ambient","环境 RNA 估计与校正","SoupX","背景液滴、候选计数与粗聚类","校正层、污染估计",("ambient_mode","analysis_layer","rho","soup_range","seed")),
     Block("qc","质控、双细胞与筛选","SciPy / Scanpy Scrublet","候选原始 UMI 与参考集","逐条码指标、保留名单",("min_counts","min_genes","mad_multiplier","max_mito_pct","max_plastid_pct","doublet_mode","expected_doublet_rate")),
     Block("merge","对齐文库基因轴","AnnData","逐捕获整数矩阵，可附质控去留表、双细胞评分及校正计数","同轴计数对象、逐捕获保留数和基因轴损失表",("feature_join",)),
     Block("features","归一化与特征选择","Scanpy","选定的细胞及计数层","对数表达与 HVG 掩码",("hvg_method","hvg","analysis_layer","target_sum","batch_hvg","min_cells_per_gene")),
@@ -58,9 +58,9 @@ def single_definition(action):
     if module == "quantify":
         entry.update(engine="STARsolo", settings=tuple(k for k in block.settings if k != "reference_dir"))
     if module == "ambient":
-        entry["settings"] = ("rho", "soup_range")
+        entry["settings"] = ("rho", "soup_range", "seed")
     if module == "call":
-        entry["settings"] = (*block.settings, "niters", "retain")
+        entry["settings"] = block.settings
     if module == "qc":
         entry.update(title="逐捕获质控与筛选",engine="SciPy / Scanpy",consumes="候选细胞整数计数与可选细胞器参考集",
                      settings=tuple(k for k in block.settings if k not in ("doublet_mode","expected_doublet_rate")))

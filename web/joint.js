@@ -70,7 +70,7 @@ function jointSettings(){
   const background=source==='fastq'||libs.some(lib=>lib.kind==='raw'||lib.raw_path);
   let groups=source==='fastq'?jointGroup('读段质检与 STARsolo 定量',['run_read_qc','quantifier','chemistry','include_introns','star_index','whitelist','gene_id_map','threads','memory_gb']):'';
   if(source==='fastq')groups+='<div id="quantReferenceStatus">'+quantificationReference()+'</div>';
-  if(background)groups+=jointGroup('条码识别与环境 RNA',['cell_calling','lower','fdr','ambient_mode']);
+  if(background)groups+=jointGroup('条码识别与环境 RNA',['cell_calling','lower','fdr','niters','retain','ambient_mode','rho','soup_range']);
   if(source!=='checkpoint')groups+=jointGroup('逐捕获质控与矩阵合并',['min_counts','min_genes','mad_multiplier','max_mito_pct','max_plastid_pct','doublet_mode','expected_doublet_rate','feature_join']);
   if(goal!=='quality')groups+=jointGroup('表达与高变基因',['target_sum','analysis_layer','hvg_method','hvg','min_cells_per_gene','batch_hvg'])+
     jointGroup('降维、邻居图与分群',['n_pcs','integration','n_neighbors','min_dist','resolutions','selected_resolution']);

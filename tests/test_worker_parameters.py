@@ -34,6 +34,16 @@ class WorkerParameterTests(unittest.TestCase):
             self.execute("call", {"fdr":0.01, "lower":100, "seed":7, "niters":1000, "retain":"auto"},
                          [{"id":"capture", "path":"raw"}])
         self.assertEqual(call.call_args.kwargs["retain"], "auto")
+        self.assertEqual(call.call_args.kwargs["niters"], 1000)
+
+    def test_joint_call_forwards_niters_and_retain(self):
+        params = {"cell_calling":"emptydrops", "ambient_mode":"off", "fdr":0.01, "lower":80,
+                  "seed":7, "niters":1000, "retain":"Inf"}
+        with patch.object(worker.upstream, "call_droplets", return_value={"filtered_path":"called"}) as call, \
+             patch("backend.analysis.run_analysis"):
+            self.execute("quality", params, [{"id":"capture", "kind":"raw", "path":"raw"}])
+        self.assertEqual(call.call_args.kwargs["niters"], 1000)
+        self.assertEqual(call.call_args.kwargs["retain"], "Inf")
 
     def test_single_ambient_forwards_range_rho_and_seed(self):
         with patch.object(worker.upstream, "correct_ambient", return_value={"rho":0.2}) as correct:

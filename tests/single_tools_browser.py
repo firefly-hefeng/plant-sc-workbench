@@ -216,7 +216,7 @@ def check_doublet_handoff(page, base, project_root, merged, folder):
         assert lib["doublet_policy"] == policy and Path(lib["doublets_tsv"]).resolve() == score_path
         assert Path(lib["qc_tsv"]).is_file()
         table = pd.read_csv(output / "qc_cells.tsv",sep="\t",dtype={"barcode":str}).set_index("barcode")
-        expected = original.retained if policy == "report" else original.retained & ~called.eq("predicted_doublet")
+        expected = original.retained if policy == "report" else original.retained & called.eq("predicted_singlet")
         assert table.index.equals(original.index) and table.retained.equals(expected)
         assert table.external_doublet_call.fillna("").equals(called.fillna(""))
         review[policy] = {"job":job["id"],"retained":int(expected.sum()),"doublets_tsv":lib["doublets_tsv"],

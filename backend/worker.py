@@ -116,7 +116,7 @@ def run(base):
                         if not workflow["ready"]:
                             raise ValueError("上游未产生候选细胞矩阵，需要安装 DropletUtils 或提供过滤矩阵")
                     data=upstream.call_droplets(raw,stage/"called",fdr=float(params.get("fdr",0.01)),lower=int(params.get("lower",100)),
-                                                seed=int(params["seed"]),retain=params.get("retain"))
+                                                seed=int(params["seed"]),niters=params.get("niters",10000),retain=params.get("retain"))
                     filtered=data["filtered_path"];receipts.append(dict(data,component="call",capture=lib["id"]))
                 lib.update(raw_path=raw,path=str(filtered),kind="matrix")
             if action in ("analysis","quality") and params["ambient_mode"]=="soupx":

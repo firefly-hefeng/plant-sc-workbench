@@ -120,8 +120,8 @@ function libDialog(index=-1){
   const doublets=S.tool==='merge'?'<div class="field full"><label for="libDoublets">独立双细胞评分表 doublets.tsv（可选）</label><div class="inline">'+
     '<input name="doublets_tsv" id="libDoublets" class="inline-input" value="'+e(l.doublets_tsv)+'">'+btn('选本机文件','library-doublets-pick','file')+'</div></div>'+
     (scores.length?'<label class="field full">从项目双细胞任务选择<select id="libDoubletsJob">'+options([['','选择来源任务'],...scores],l.doublets_tsv||'')+'</select></label>':'')+
-    select('doublet_policy','合并时使用双细胞评分',[['report','仅报告'],['remove','剔除预测双细胞']],l.doublet_policy||'report')+
-    '<p class="field full hint">选择剔除时，仅排除本捕获预测为双细胞的条码。仅有分数或未评估的条码沿用原有质控决定。</p>':'';
+    select('doublet_policy','合并时使用双细胞评分',[['report','仅报告'],['remove','仅保留明确 singlet']],l.doublet_policy||'report')+
+    '<p class="field full hint">选择剔除时，仅保留明确预测为 singlet 的条码；预测双细胞、仅有分数或未评估的拟保留条码均排除并记录原因。已有质控剔除决定不变。</p>':'';
   const types=[['matrix','计数矩阵（10x 或 H5AD）'],['raw','原始液滴矩阵'],['fastq','FASTQ 文库']];
   const allowedTypes=S.step===1?['fastq']:['call','ambient'].includes(S.tool)?['raw']:
     ['joint','qc','compare_gene_ids'].includes(S.tool)||(S.tool==='merge'&&l.kind==='raw'&&l.filtered_path)?['matrix','raw']:['matrix'];

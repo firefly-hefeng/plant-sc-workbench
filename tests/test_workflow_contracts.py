@@ -136,6 +136,19 @@ class WorkflowContractTests(unittest.TestCase):
         plan=recipe(spec,{"emptydrops":{"available":True}})
         self.assertTrue(plan["ready"])
         self.assertLess([r["id"] for r in plan["blocks"]].index("call"),[r["id"] for r in plan["blocks"]].index("qc"))
+    def test_upstream_controls_are_visible_in_recipe(self):
+        (self.root/"filtered").mkdir()
+        libraries=[dict(id="a",path=str(self.root),kind="raw",filtered_path=str(self.root/"filtered"))]
+        params=dict(cell_calling="emptydrops",ambient_mode="soupx",niters=1000,retain="Inf",rho=0.2,soup_range="0,80",seed=7)
+        plan=recipe(normalize_spec({"libraries":libraries,"params":params}),
+                    {"emptydrops":{"available":True},"soupx":{"available":True}})
+        call=next(row for row in plan["blocks"] if row["id"]=="call")
+        ambient=next(row for row in plan["blocks"] if row["id"]=="ambient")
+        self.assertEqual(call["parameters"]["niters"],1000)
+        self.assertEqual(call["parameters"]["retain"],"Inf")
+        self.assertEqual(ambient["parameters"]["rho"],0.2)
+        self.assertEqual(ambient["parameters"]["soup_range"],"0,80")
+        self.assertEqual(ambient["parameters"]["seed"],7)
     def test_truncated_v3_requires_explicit_layout(self):
         for i,n in enumerate((26,98),1):
             p=self.root/f"Sample_S1_L001_R{i}_001.fastq.gz"

@@ -54,11 +54,13 @@ def apply_scores(obs, library):
     obs["external_doublet_score"] = by_barcode.map(values).astype(float)
     obs["external_doublet_call"] = pd.Categorical(by_barcode.map(calls), categories=CALLS)
     before = obs["retained"].copy()
-    positive = obs["external_doublet_call"].eq("predicted_doublet")
     if policy == "remove":
-        obs.loc[positive, "retained"] = False
-        reasons = obs.loc[positive, "filter_reason"].fillna("").astype(str)
-        obs.loc[positive, "filter_reason"] = np.where(reasons.eq(""), "external_doublet", reasons + "|external_doublet")
+        positive = before & obs["external_doublet_call"].eq("predicted_doublet")
+        unassessed = before & ~obs["external_doublet_call"].eq("predicted_singlet") & ~positive
+        for mask, label in ((positive, "external_doublet"), (unassessed, "doublet_unassessed")):
+            obs.loc[mask, "retained"] = False
+            reasons = obs.loc[mask, "filter_reason"].fillna("").astype(str)
+            obs.loc[mask, "filter_reason"] = np.where(reasons.eq(""), label, reasons + "|" + label)
     return {"policy": policy, "table_rows_for_capture": len(scores), "candidate_barcodes": len(obs),
             "retained_before_review": int(before.sum()), "retained_after_review": int(obs.retained.sum()),
             "removed_by_review": int((before & ~obs["retained"]).sum()),

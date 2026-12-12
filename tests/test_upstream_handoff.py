@@ -29,7 +29,7 @@ class HandoffTests(unittest.TestCase):
             converted = pd.read_csv(dest, sep="\t")
             np.testing.assert_array_equal(converted[["UMAP1", "UMAP2", "UMAP3"]], data.obsm["X_umap"])
 
-    def test_score_join_keeps_unknowns_and_prior_qc_decisions(self):
+    def test_score_join_reports_unknowns_and_remove_excludes_them(self):
         obs = pd.DataFrame({"barcode":["001","002","003","004","005"],
                             "retained":[True,True,True,True,False],"filter_reason":["","","","","low_counts"]},
                            index=["A:001","A:002","A:003","A:004","A:005"])
@@ -45,9 +45,10 @@ class HandoffTests(unittest.TestCase):
             self.assertEqual(report["removed_by_review"], 0)
             reviewed = obs.copy()
             review = apply_scores(reviewed, lib | {"doublet_policy":"remove"})
-            self.assertEqual(review["removed_by_review"], 1)
-            self.assertEqual(reviewed.retained.tolist(), [False, True, True, True, False])
-            self.assertEqual(reviewed.filter_reason.tolist(), ["external_doublet", "", "", "", "low_counts"])
+            self.assertEqual(review["removed_by_review"], 3)
+            self.assertEqual(reviewed.retained.tolist(), [False, True, False, False, False])
+            self.assertEqual(reviewed.filter_reason.tolist(),
+                             ["external_doublet", "", "doublet_unassessed", "doublet_unassessed", "low_counts"])
             self.assertTrue(pd.isna(reviewed.loc["A:005","external_doublet_call"]))
             renamed = scores.rename(columns={"barcode":"cell"})
             renamed["cell"] = renamed["capture"] + ":" + renamed["cell"]
